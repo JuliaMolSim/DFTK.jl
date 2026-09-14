@@ -10,6 +10,8 @@ on unary compounds and oxides across the periodic table.
 ## Standard methods and models
 - **LDA**, **GGA**, **meta-GGA** DFT functionals; any functional from the 
   [libxc](https://libxc.gitlab.io/) library is supported.
+- [Orbital-free DFT](@ref) with density-dependent kinetic energy functionals
+  (e.g. Thomas-Fermi plus von Weizsäcker), minimised directly over the density.
 - [Hubbard correction (DFT+U)](@ref).
 - [Dispersion correction (DFT-D3)](@ref).
 - [Exact exchange and Hybrid DFT](@ref)

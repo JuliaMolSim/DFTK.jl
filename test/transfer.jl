@@ -59,7 +59,7 @@ end
         # The small grid is odd on purpose: on an even grid a random density has a Fourier
         # component G whose counterpart -G is not on the grid, and that one is not recovered
         # by the round trip (which is what the next testset checks).
-        ρ = random_density(basis, 1)
+        ρ = random_density(basis; n_electrons=1)
 
         ρ_b  = transfer_density(ρ,   basis,     basis_big)
         ρ_bb = transfer_density(ρ_b, basis_big, basis    )
@@ -73,7 +73,7 @@ end
         basis_big  = PlaneWaveBasis(model; Ecut, kgrid, fft_size=(16, 24, 1))
         basis      = PlaneWaveBasis(model; Ecut, kgrid, fft_size=( 9, 10, 1))
 
-        ρ    = random_density(basis_big, 1)
+        ρ    = random_density(basis_big; n_electrons=1)
         ρ_s  = transfer_density(ρ,   basis_big, basis    )
         ρ_ss = transfer_density(ρ_s, basis,     basis_big)
 

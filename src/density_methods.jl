@@ -4,40 +4,35 @@ abstract type DensityConstructionMethod                  end
 abstract type AtomicDensity <: DensityConstructionMethod end
 
 struct RandomDensity            <: DensityConstructionMethod end
+struct UniformDensity           <: DensityConstructionMethod end
 struct CoreDensity              <: AtomicDensity end
 struct CoreKineticEnergyDensity <: AtomicDensity end
 struct ValenceDensityGaussian   <: AtomicDensity end
 struct ValenceDensityPseudo     <: AtomicDensity end
 struct ValenceDensityAuto       <: AtomicDensity end
 
-# Random density method
-function guess_density(basis::PlaneWaveBasis, ::RandomDensity;
-                       n_electrons=basis.model.n_electrons)
-    random_density(basis, n_electrons)
-end
-
-@doc raw"""
-Build a random charge density normalized to the provided number of electrons.
 """
-function random_density(basis::PlaneWaveBasis{T}, n_electrons::Integer) where {T}
-    ρtot  = rand(T, basis.fft_size)
-    ρtot  = ρtot .* n_electrons ./ (sum(ρtot) * basis.dvol)  # Integration to n_electrons
-    ρspin = nothing
-    if basis.model.n_spin_components > 1
-        ρspin = rand((-1, 1), basis.fft_size) .* rand(T, basis.fft_size) .* ρtot
-        @assert all(abs.(ρspin) .≤ ρtot)
+Guess a reasonable kinetic energy density starting from a density `ρ` or
+`nothing` if no kinetic energy density is required by the model. For now uses
+the von Weizsäcker kinetic energy density; this may change in the future.
+"""
+function guess_kinetic_energy_density(basis::PlaneWaveBasis, ρ::AbstractArray)
+    if any(needs_τ, basis.terms)
+        von_weizsaecker_kinetic_energy_density(basis, ρ)
+    else
+        nothing
     end
-    ρ = ρ_from_total_and_spin(ρtot, ρspin)
-    mpi_bcast!(ρ, basis.comm_kpts)  # Enforce numerically identical density across MPI ranks
 end
 
-# Atomic density methods
-function guess_density(basis::PlaneWaveBasis, magnetic_moments=[],
+function guess_density(basis::PlaneWaveBasis, magnetic_moments=[];
                        n_electrons=basis.model.n_electrons)
-    atomic_density(basis, ValenceDensityAuto(), magnetic_moments, n_electrons)
+    if is_orbital_free(basis)
+        guess_density(basis, UniformDensity(); n_electrons)
+    else
+        guess_density(basis, ValenceDensityAuto(), magnetic_moments; n_electrons)
+    end
 end
-
-function guess_density(basis::PlaneWaveBasis, system::AbstractSystem,
+function guess_density(basis::PlaneWaveBasis, system::AbstractSystem;
                        n_electrons=basis.model.n_electrons)
     # Using no pseudopotentials is ok, only magnetic moments are read from the system here.
     pseudopotentials = fill(nothing, length(system))
@@ -50,7 +45,34 @@ function guess_density(basis::PlaneWaveBasis, system::AbstractSystem,
     # TODO: assuming here that the model and system atoms are identical. Cannot check this
     # TODO: because we parse the system separately from the parsing done by the Model
     # TODO: constructor, so the pseudopotentials (if present) are not identical in memory
-    atomic_density(basis, ValenceDensityAuto(), parsed_system.magnetic_moments, n_electrons)
+    atomic_density(basis, ValenceDensityAuto(), parsed_system.magnetic_moments; n_electrons)
+end
+
+@doc raw"""
+Build a random charge density normalized to the provided number of electrons.
+"""
+function random_density(basis::PlaneWaveBasis; kwargs...)
+    guess_density(basis, RandomDensity(); kwargs...)
+end
+
+function guess_density(basis::PlaneWaveBasis{T}, ::RandomDensity;
+                       n_electrons=basis.model.n_electrons) where {T}
+    ρtot  = rand(T, basis.fft_size)
+    ρtot  = ρtot .* n_electrons ./ (sum(ρtot) * basis.dvol)  # Integration to n_electrons
+    ρspin = nothing
+    if basis.model.n_spin_components > 1
+        ρspin = rand((-1, 1), basis.fft_size) .* rand(T, basis.fft_size) .* ρtot
+        @assert all(abs.(ρspin) .≤ ρtot)
+    end
+    ρ = ρ_from_total_and_spin(ρtot, ρspin)
+    mpi_bcast!(ρ, basis.comm_kpts)  # Enforce numerically identical density across MPI ranks
+end
+
+function guess_density(basis::PlaneWaveBasis{T}, ::UniformDensity;
+                       n_electrons=basis.model.n_electrons) where {T}
+    @assert basis.model.n_spin_components == 1
+    ρtot = ones(T, basis.fft_size..., 1)
+    ρtot .* n_electrons ./ (sum(ρtot) * basis.dvol)  # Integration to n_electrons
 end
 
 @doc raw"""
@@ -63,6 +85,8 @@ The guess atomic densities are taken as one of the following depending on the in
 `method`:
 
 -`RandomDensity()`: A random density, normalized to the number of electrons
+`basis.model.n_electrons`. Does not support magnetic moments.
+-`UniformDensity()`: A uniform density, normalized to the number of electrons
 `basis.model.n_electrons`. Does not support magnetic moments.
 -`ValenceDensityAuto()`: A combination of the `ValenceDensityGaussian` and
 `ValenceDensityPseudo` methods where elements whose pseudopotentials provide numeric
@@ -83,20 +107,6 @@ function guess_density(basis::PlaneWaveBasis, method::AtomicDensity, magnetic_mo
                        n_electrons=basis.model.n_electrons)
     atomic_density(basis, method, magnetic_moments, n_electrons)
 end
-
-"""
-Guess a reasonable kinetic energy density starting from a density `ρ` or
-`nothing` if no kinetic energy density is required by the model. For now uses
-the von Weizsäcker kinetic energy density; this may change in the future.
-"""
-function guess_kinetic_energy_density(basis::PlaneWaveBasis, ρ::AbstractArray)
-    if any(needs_τ, basis.terms)
-        von_weizsaecker_kinetic_energy_density(basis, ρ)
-    else
-        nothing
-    end
-end
-
 
 # Build a charge density from total and spin densities constructed as superpositions of
 # atomic densities.
@@ -216,7 +226,7 @@ has_core_kinetic_energy_density(el::ElementPsp) = has_core_kinetic_energy_densit
 has_valence_density(el::ElementPsp) = has_valence_density(el.psp)
 
 #
-# Atomic density dispatches
+# Atomic density dispatches for elements
 #
 
 function atomic_density(element::Union{Element,<:ElementPsp}, Gnorm::Real, dens::AtomicDensity)

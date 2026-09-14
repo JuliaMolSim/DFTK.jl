@@ -117,6 +117,7 @@ export Hamiltonian
 export HamiltonianBlock
 export energy_hamiltonian  # Also energy ... but too generic, thus not exported
 export Kinetic
+export KineticDensityFunctional
 export ExactExchange
 export VanillaExx, AceExx
 export ExternalFromFourier
@@ -164,7 +165,7 @@ export diagonalize_all_kblocks
 include("eigen/preconditioners.jl")
 include("eigen/diag.jl")
 
-export model_atomic, model_DFT, model_HF
+export model_atomic, model_DFT, model_HF, model_OFDFT
 export LDA, PBE, PBEsol, SCAN, r2SCAN
 export HybridFunctional, PBE0, HSE
 include("standard_models.jl")
@@ -198,6 +199,7 @@ include("symmetry.jl")
 export DensityConstructionMethod
 export AtomicDensity
 export RandomDensity
+export UniformDensity
 export CoreDensity
 export ValenceDensityGaussian
 export ValenceDensityPseudo

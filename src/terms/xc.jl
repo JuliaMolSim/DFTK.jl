@@ -71,6 +71,11 @@ function hybrid_parameters(xc::Xc)
     isempty(res) ? nothing : only(res)
 end
 
+# Note: This struct is also used to evaluate kinetic energy functionals in case of
+# orbital-free DFT. However, to not loose focus on DFT too much in the code's variables
+# and function names we will use xc synonymous with "any density functional" in the
+# routines below. As the structure of the kinetic energy term is alike for orbital-free
+# DFT, they will thus still use the XC routines for evaluation.
 struct TermXc{T,CT,TCT} <: TermNonlinear where {T,CT,TCT}
     functionals::Vector{Functional}
     scaling_factor::T
@@ -157,8 +162,8 @@ function xc_potential_real(term::TermXc, basis::PlaneWaveBasis{T}; ρ, τ=nothin
     (; E, potential, Vτ)
 end
 
-@views @timing "ene_ops: xc" function ene_ops(term::TermXc, basis::PlaneWaveBasis,
-                                              ψ, occupation; ρ, τ=nothing, kwargs...)
+@views @timing "ene_ops: xc" function ene_ops(term::TermXc, basis::PlaneWaveBasis, ψ, occupation;
+                                              ρ, τ=nothing, kwargs...)
     E, Vxc, Vτ = xc_potential_real(term, basis; ρ, τ)
 
     ops = map(basis.kpoints) do kpt
@@ -172,11 +177,11 @@ end
     (; E, ops)
 end
 
-@views @timing "energy: xc"  function energy(term::TermXc, basis::PlaneWaveBasis{T},
-                                             ψ, occupation; ρ, τ=nothing, kwargs...) where {T}
+@views @timing "energy: xc"  function energy(term::TermXc, basis::PlaneWaveBasis{T}, ψ, occupation;
+                                             ρ, τ=nothing, kwargs...) where {T}
     if isnothing(τ) && needs_τ(term)
-        throw(ArgumentError("TermXc needs the kinetic energy density τ. Please pass a `τ` " *
-                            "keyword argument to your `energy` call."))
+        throw(ArgumentError("TermXc needs the kinetic energy density τ. " *
+                            "Please pass a `τ` keyword argument to your `energy` call."))
     end
 
     # Add the model core charge density (non-linear core correction)
@@ -195,9 +200,8 @@ end
     term.scaling_factor * sum(edensity) * basis.dvol
 end
 
-@timing "forces: xc" function compute_forces(term::TermXc, basis::PlaneWaveBasis{T},
-                                             ψ, occupation; ρ, τ=nothing,
-                                             kwargs...) where {T}
+@timing "forces: xc" function compute_forces(term::TermXc, basis::PlaneWaveBasis{T}, ψ, occupation;
+                                             ρ, τ=nothing, kwargs...) where {T}
     # The only non-zero force contribution is from the nlcc core charge:
     # early return if nlcc is disabled / no elements have model core charges.
     isnothing(term.ρcore) && isnothing(term.τcore) && return nothing
