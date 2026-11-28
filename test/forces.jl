@@ -290,3 +290,33 @@ end
         TestForces.test_term_forces(system_SiC; extra_terms=[hubbard], test_atom=2, kwargs...)
     end
 end
+
+@testitem "Nonnegative NLCC core density and its force" begin
+    using DFTK
+    using LinearAlgebra
+    using PseudoPotentialData
+
+    atom = ElementPsp(:Cl, PseudoFamily("dojo.nc.sr.pbe.v0_4_1.standard.upf"))
+    function basis_at(x)
+        model = Model(10.0 * Matrix(I, 3, 3), [atom], [[x, 0.38, 0.49]];
+                      terms=[PBE()], spin_polarization=:collinear, symmetries=false)
+        PlaneWaveBasis(model; Ecut=4, kgrid=[1, 1, 1])
+    end
+    x = 0.234
+    basis = basis_at(x)
+    term = only(basis.terms)
+    raw = DFTK.atomic_total_density(basis, DFTK.CoreDensity())
+    @test minimum(raw) < 0
+    @test DFTK.total_density(term.ρcore) ≈ max.(raw, 0)
+
+    ρ = fill(0.012, basis.fft_size..., 2)
+    ρ[:, :, :, 2] .= 0.004
+    E(b, r) = DFTK.energy(only(b.terms), b, nothing, nothing; ρ=r)
+    h = 1e-6
+    force = only(DFTK.compute_forces(term, basis, nothing, nothing; ρ))
+    @test force[1] ≈ (E(basis_at(x-h), ρ) - E(basis_at(x+h), ρ)) / (2h) atol=1e-6
+    δρ = reshape(cos.(1:length(ρ)), size(ρ))
+    v = DFTK.xc_potential_real(term, basis; ρ).potential
+    @test dot(v, δρ) * basis.dvol ≈
+          (E(basis, ρ + h*δρ) - E(basis, ρ - h*δρ)) / (2h) atol=1e-7
+end
