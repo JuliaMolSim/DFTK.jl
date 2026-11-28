@@ -34,13 +34,10 @@ function (xc::Xc)(basis::PlaneWaveBasis{T}) where {T}
     # Charge density for non-linear core correction
     ρcore = nothing
     if xc.use_nlcc && any(has_core_density, basis.model.atoms)
-        ρcore = atomic_total_density(basis, CoreDensity())
+        ρcore = ρ_from_total(basis, atomic_total_density(basis, CoreDensity()))
         if mpi_master(basis.comm_kpts) && minimum(ρcore) < -sqrt(eps(T))
             @debug "xc: Negative ρcore: $(minimum(ρcore))"
         end
-        # Fourier truncation can give the core density negative tails.
-        @. ρcore = ifelse(ForwardDiff.value(ρcore) > 0, ρcore, zero(T))
-        ρcore = ρ_from_total(basis, ρcore)
     end
 
     τcore = nothing
@@ -155,7 +152,9 @@ function xc_potential_real(term::TermXc, basis::PlaneWaveBasis{T}; ρ, τ=nothin
     end
 
     # Note: We always have to do this, otherwise we get issues with AD wrt. scaling_factor
-    potential .*= term.scaling_factor
+    # Pull the assembled potential back through the positive part, after the
+    # GGA divergence and Laplacian contributions have been included.
+    @. potential = ifelse(xc_density_positive(ρ), term.scaling_factor * potential, zero(T))
 
     (; E, potential, Vτ)
 end
@@ -207,10 +206,6 @@ end
 
     model = basis.model
     _, Vρ_real, Vτ_real = xc_potential_real(term, basis; ρ, τ)
-    # Differentiate clipping only with respect to the moving core charge.
-    if !isnothing(term.ρcore)
-        Vρ_real .*= term.ρcore .> 0
-    end
     Vτ_fourier = nothing
     if model.spin_polarization in (:none, :spinless)
         Vρ_fourier = fft(basis, Vρ_real[:,:,:,1])
@@ -355,6 +350,10 @@ struct LibxcDensities{T}
     τ_real    # Kinetic-energy density τ[iσ, ix, iy, iz]
 end
 
+# Use the zero subgradient at the kink, also for ForwardDiff perturbations.
+xc_density_positive(x) = x > 0
+xc_density_positive(x::Dual) = xc_density_positive(ForwardDiff.value(x))
+
 """
 Compute density in real space and its derivatives starting from ρ
 """
@@ -366,6 +365,10 @@ function LibxcDensities(basis::PlaneWaveBasis{T}, max_derivative::Integer, ρ, �
     σ_real    = nothing
     ∇ρ_real   = nothing
     Δρ_real   = nothing
+
+    # The Fourier-represented core correction can make a spin channel negative.
+    # Define the XC energy on the positive part before taking spatial derivatives.
+    ρ = ifelse.(xc_density_positive.(ρ), ρ, zero(eltype(ρ)))
 
     # compute ρ_real and possibly ρ_fourier
     ρ_real = permutedims(ρ, (4, 1, 2, 3))  # ρ[x, y, z, σ] -> ρ_real[σ, x, y, z]

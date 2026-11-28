@@ -183,3 +183,35 @@ end
                               Ecut=20, kgrid=[1, 1, 1], kshift=[0, 0, 0])
     end
 end
+
+@testitem "XC clips the core-corrected spin densities" begin
+    using DFTK
+    using LinearAlgebra
+
+    xc = Xc([:gga_x_pbe, :gga_c_pbe])
+    model = Model(6.0 * Matrix(I, 3, 3), [ElementCoulomb(:H)], [zeros(3)];
+                  terms=[xc], spin_polarization=:collinear, symmetries=false)
+    basis = PlaneWaveBasis(model; Ecut=3, kgrid=[1, 1, 1])
+    base = only(basis.terms)
+    # Positive valence densities. A model core correction takes one spin
+    # below zero in part of the cell, away from the kink at every grid point.
+    ρ = fill(0.03, basis.fft_size..., 2)
+    ρ[:, :, :, 2] .= 0.01
+    core = fill(0.001, size(ρ))
+    core[1:div(end, 2), :, :, :] .= -0.02
+    term = DFTK.TermXc(base.functionals, base.scaling_factor, base.potential_threshold,
+                       core, nothing)
+    E(r) = DFTK.energy(term, basis, nothing, nothing; ρ=r)
+    V(r) = DFTK.xc_potential_real(term, basis; ρ=r)
+    clipped = max.(ρ + core, 0)
+    @test E(ρ) ≈ DFTK.energy(base, basis, nothing, nothing; ρ=clipped)
+    @test E(ρ) ≈ V(ρ).E
+    @test all(iszero, V(ρ).potential[ρ + core .< 0])
+
+    δρ = reshape(sin.(1:length(ρ)), size(ρ))
+    h = 1e-6
+    @test dot(V(ρ).potential, δρ) * basis.dvol ≈
+          (E(ρ + h*δρ) - E(ρ - h*δρ)) / (2h) atol=1e-7
+    @test DFTK.apply_kernel(term, basis, δρ; ρ).δVρ ≈
+          (V(ρ + h*δρ).potential - V(ρ - h*δρ).potential) / (2h) rtol=1e-5
+end
