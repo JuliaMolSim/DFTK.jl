@@ -183,3 +183,42 @@ end
                               Ecut=20, kgrid=[1, 1, 1], kshift=[0, 0, 0])
     end
 end
+
+@testitem "Libxc derivatives at a clipped spin density" begin
+    using DFTK
+    using ForwardDiff
+
+    # Single-point reproducer: the raw-density prefactor varies even when
+    # the (negative) minority channel is pinned inside Libxc.
+    f_x = DFTK.DispatchFunctional(:gga_x_pbe)
+    density(n) = reshape([1e-3, n], 2, 1)
+    σ0 = zeros(3, 1)
+    e(n) = only(DFTK.energy_density(f_x, density(n), σ0, nothing, nothing))
+    n, h = -1e-5, 1e-8
+    v_down = DFTK.potential_terms(f_x, density(n), σ0, nothing, nothing).Vρ[2]
+    @test v_down ≈ (e(n+h) - e(n-h)) / (2h) atol=1e-9
+
+    # A nonlinear core correction can make a minority density negative.
+    # Exercise both spin orderings, an ordinary point, and a screened point.
+    ρ = [1e-3 -1e-5 1e-3 -2e-3; -1e-5 1e-3 2e-4 1e-4]
+    δρ = [1e-4 2e-5 1e-4 2e-5; 2e-5 1e-4 2e-5 1e-4]
+    σ = [1e-7 2e-8 1e-7 2e-8; 0.0 3e-7 0.0 0.0; 2e-8 1e-7 2e-8 1e-7]
+    δσ = [1e-8 -2e-8 1e-8 -2e-8; 3e-8 2e-8 3e-8 2e-8; 2e-8 1e-8 2e-8 1e-8]
+    for id in (:lda_c_pw, :gga_x_pbe, :gga_c_pbe)
+        f = DFTK.DispatchFunctional(id)
+        args(t) = (ρ .+ t .* δρ, id == :lda_c_pw ? nothing : σ .+ t .* δσ, nothing, nothing)
+        energy(t) = DFTK.energy_density(f, args(t)...)
+        potential(t) = DFTK.potential_terms(f, args(t)...)
+        h = 1e-4
+        v = potential(0)
+        slope = sum(v.Vρ .* δρ; dims=1)
+        haskey(v, :Vσ) && (slope .+= sum(v.Vσ .* δσ; dims=1))
+        @test v.e ≈ energy(0) atol=1e-15
+        @test slope ≈ (energy(h) - energy(-h)) / (2h) rtol=1e-7
+        for key in keys(v)
+            fd = (potential(h)[key] - potential(-h)[key]) / (2h)
+            ad = ForwardDiff.derivative(t -> potential(t)[key], 0.0)
+            @test ad ≈ fd rtol=1e-6 atol=1e-12
+        end
+    end
+end
