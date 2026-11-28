@@ -51,7 +51,6 @@ end
 # Custom input type encompassing both CPU Matrix{T} and GPU AbstractGPUMatrix{T} to avoid
 # ambiguities with methods defined in DftFunctionals with the more generic AbstractMatrix{T} type
 const DftInputMatrix{T} = Union{Matrix{T}, AbstractGPUMatrix{T}}
-const LibxcDispatchFloat = Union{Float64,Dual{<:Any,Float64}}
 
 function DftFunctionals.energy_density(func::LibxcFunctional, ρ::DftInputMatrix{Float64},
                                        σ=nothing, τ=nothing, Δρ=nothing)
@@ -110,68 +109,22 @@ end
 #
 # Potential terms
 #
-# Libxc floors each spin density before evaluating ε and its derivatives,
-# whereas our energy density is n_raw * ε. For a clipped spin channel
-# differentiate this product explicitly. The clipped inputs also transport
-# Dual perturbations through the same map when computing the XC kernel.
-function libxc_spin_potential_terms(func, ρ, σargs...)
-    fun = Libxc.Functional(func.identifier; n_spin=size(ρ, 1))
-    floorρ = fun.density_threshold
-    if size(ρ, 1) == 1 || !has_energy(func) || !any(x -> x < floorρ, ρ)
-        return libxc_potential_terms(fun, ρ, σargs...)
-    end
-    clipped = minimum(ρ; dims=1) .< floorρ
-    n = sum(ρ; dims=1)
-    # Keep Libxc's screening on the raw total density.
-    r = ifelse.(n .>= floorρ, max.(ρ, floorρ), zero(eltype(ρ)))
-    nr = sum(r; dims=1)
-    denom = ifelse.(iszero.(nr), one(eltype(ρ)), nr)
-    scale = n ./ denom
-    if isempty(σargs)
-        t = libxc_potential_terms(fun, r)
-    else
-        σ = only(σargs)
-        # GGA clipping also acts on gradient invariants. Pull it back at
-        # the points for which we reconstruct the spin-density derivative.
-        uu, ud, dd = eachrow(σ)
-        floorσ = fun.sigma_threshold^2
-        bound = (max.(uu, floorσ) .+ max.(dd, floorσ)) ./ 2
-        mask = vec(clipped)
-        s = similar(σ)
-        s[1, :] .= ifelse.(mask, max.(uu, floorσ), uu)
-        s[2, :] .= ifelse.(mask, clamp.(ud, .-bound, bound), ud)
-        s[3, :] .= ifelse.(mask, max.(dd, floorσ), dd)
-        t = libxc_potential_terms(fun, r, s)
-        mixed = mask .& (abs.(ud) .> bound)
-        vu, vm, vd = eachrow(t.Vσ)
-        cross = ifelse.(mixed, sign.(ud) .* vm ./ 2, zero(eltype(ρ)))
-        vu .= ifelse.(mask .& (uu .< floorσ), 0, vec(scale) .* (vu .+ cross))
-        vd .= ifelse.(mask .& (dd .< floorσ), 0, vec(scale) .* (vd .+ cross))
-        vm .= ifelse.(mixed, 0, vec(scale) .* vm)
-    end
-    ε = t.e ./ denom
-    corrected = ifelse.(ρ .< floorρ, ε, ε .+ scale .* (t.Vρ .- ε))
-    t.Vρ .= ifelse.(clipped, corrected, t.Vρ)
-    (; t..., e=ifelse.(clipped, n .* ε, t.e))
-end
-function DftFunctionals.potential_terms(func::LibxcFunctional{:lda}, ρ::DftInputMatrix{<:LibxcDispatchFloat})
-    libxc_spin_potential_terms(func, ρ)
-end
-function DftFunctionals.potential_terms(func::LibxcFunctional{:gga}, ρ::M, σ::M
-                                        ) where {M<:DftInputMatrix{<:LibxcDispatchFloat}}
-    libxc_spin_potential_terms(func, ρ, σ)
-end
-function libxc_potential_terms(fun, ρ::DftInputMatrix{Float64})
+function DftFunctionals.potential_terms(func::LibxcFunctional{:lda},
+                                        ρ::DftInputMatrix{Float64})
     s_ρ, n_p = size(ρ)
+    fun = Libxc.Functional(func.identifier; n_spin=s_ρ)
     derivatives = filter(in(Libxc.supported_derivatives(fun)), 0:1)
     terms = Libxc.evaluate(fun; rho=ρ, derivatives)
     e  = libxc_energy_density(terms, ρ)
     Vρ = reshape(terms.vrho, s_ρ, n_p)
     (; e, Vρ)
 end
-function libxc_potential_terms(fun, ρ::M, σ::M) where {M<:DftInputMatrix{Float64}}
+function DftFunctionals.potential_terms(func::LibxcFunctional{:gga},
+                                        ρ::M, σ::M
+                                        ) where {M<:DftInputMatrix{Float64}}
     s_ρ, n_p = size(ρ)
     s_σ = size(σ, 1)
+    fun = Libxc.Functional(func.identifier; n_spin=s_ρ)
     derivatives = filter(in(Libxc.supported_derivatives(fun)), 0:1)
     terms = Libxc.evaluate(fun; rho=ρ, sigma=σ, derivatives)
     e  = libxc_energy_density(terms, ρ)
@@ -331,10 +284,13 @@ end
     end
 end
 
-@views function libxc_potential_terms(fun, ρ_δρ::M
-                              ) where {N,T,DT<:Dual{T,Float64,N},M<:DftInputMatrix{DT}}
+@views function DftFunctionals.potential_terms(func::LibxcFunctional{:lda},
+                                               ρ_δρ::M
+                                               ) where {N,T,DT<:Dual{T,Float64,N},
+                                                        M<:DftInputMatrix{DT}}
     ρ = ForwardDiff.value.(ρ_δρ)
     s_ρ, n_p = size(ρ)
+    fun = Libxc.Functional(func.identifier; n_spin=s_ρ)
     derivatives = filter(in(Libxc.supported_derivatives(fun)), 0:2)
     terms = Libxc.evaluate(fun; rho=ρ, derivatives)
     e = libxc_energy_density(terms, ρ)
@@ -350,12 +306,15 @@ end
     (; e=map(Dual{T}, e, δe...),
        Vρ=map(Dual{T}, Vρ, δVρ...))
 end
-@views function libxc_potential_terms(fun, ρ_δρ::M, σ_δσ::M
-                              ) where {N,T,DT<:Dual{T,Float64,N},M<:DftInputMatrix{DT}}
+@views function DftFunctionals.potential_terms(func::LibxcFunctional{:gga},
+                                               ρ_δρ::M, σ_δσ::M
+                                               ) where {N,T,DT<:Dual{T,Float64,N},
+                                                        M<:DftInputMatrix{DT}}
     ρ = ForwardDiff.value.(ρ_δρ)
     σ = ForwardDiff.value.(σ_δσ)
     s_ρ, n_p = size(ρ)
     s_σ = size(σ, 1)
+    fun = Libxc.Functional(func.identifier; n_spin=s_ρ)
     derivatives = filter(in(Libxc.supported_derivatives(fun)), 0:2)
     terms = Libxc.evaluate(fun; rho=ρ, sigma=σ, derivatives)
     e  = libxc_energy_density(terms, ρ)
@@ -523,6 +482,7 @@ DftFunctionals.needs_Δρ(fun::DispatchFunctional)   = needs_Δρ(fun.inner)
 
 # Note: GPU specific implementation and CPU fallback in Libxc.jl
 # Matrix element types that can dispatch to Libxc for potential computations
+const LibxcDispatchFloat = Union{Float64,Dual{<:Any,Float64}}
 function DftFunctionals.potential_terms(fun::DispatchFunctional, ρ::DftInputMatrix{<:LibxcDispatchFloat}, args...)
     potential_terms(fun.inner, ρ, args...)
 end

@@ -152,7 +152,9 @@ function xc_potential_real(term::TermXc, basis::PlaneWaveBasis{T}; ρ, τ=nothin
     end
 
     # Note: We always have to do this, otherwise we get issues with AD wrt. scaling_factor
-    potential .*= term.scaling_factor
+    # Pull the assembled potential back through the positive part, after the
+    # GGA divergence and Laplacian contributions have been included.
+    @. potential = ifelse(xc_density_positive(ρ), term.scaling_factor * potential, zero(T))
 
     (; E, potential, Vτ)
 end
@@ -348,6 +350,10 @@ struct LibxcDensities{T}
     τ_real    # Kinetic-energy density τ[iσ, ix, iy, iz]
 end
 
+# Use the zero subgradient at the kink, also for ForwardDiff perturbations.
+xc_density_positive(x) = x > 0
+xc_density_positive(x::Dual) = xc_density_positive(ForwardDiff.value(x))
+
 """
 Compute density in real space and its derivatives starting from ρ
 """
@@ -359,6 +365,10 @@ function LibxcDensities(basis::PlaneWaveBasis{T}, max_derivative::Integer, ρ, �
     σ_real    = nothing
     ∇ρ_real   = nothing
     Δρ_real   = nothing
+
+    # The Fourier-represented core correction can make a spin channel negative.
+    # Define the XC energy on the positive part before taking spatial derivatives.
+    ρ = ifelse.(xc_density_positive.(ρ), ρ, zero(eltype(ρ)))
 
     # compute ρ_real and possibly ρ_fourier
     ρ_real = permutedims(ρ, (4, 1, 2, 3))  # ρ[x, y, z, σ] -> ρ_real[σ, x, y, z]
