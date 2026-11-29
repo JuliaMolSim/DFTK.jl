@@ -34,13 +34,10 @@ function (xc::Xc)(basis::PlaneWaveBasis{T}) where {T}
     # Charge density for non-linear core correction
     ρcore = nothing
     if xc.use_nlcc && any(has_core_density, basis.model.atoms)
-        ρcore = atomic_total_density(basis, CoreDensity())
+        ρcore = ρ_from_total(basis, atomic_total_density(basis, CoreDensity()))
         if mpi_master(basis.comm_kpts) && minimum(ρcore) < -sqrt(eps(T))
             @debug "xc: Negative ρcore: $(minimum(ρcore))"
         end
-        # Fourier truncation can give the core density negative tails.
-        @. ρcore = ifelse(ForwardDiff.value(ρcore) > 0, ρcore, zero(T))
-        ρcore = ρ_from_total(basis, ρcore)
     end
 
     τcore = nothing
@@ -207,10 +204,6 @@ end
 
     model = basis.model
     _, Vρ_real, Vτ_real = xc_potential_real(term, basis; ρ, τ)
-    # Differentiate clipping only with respect to the moving core charge.
-    if !isnothing(term.ρcore)
-        Vρ_real .*= term.ρcore .> 0
-    end
     Vτ_fourier = nothing
     if model.spin_polarization in (:none, :spinless)
         Vρ_fourier = fft(basis, Vρ_real[:,:,:,1])
