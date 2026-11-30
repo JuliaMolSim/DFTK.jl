@@ -178,6 +178,7 @@ export ScfConvergenceEnergy, ScfConvergenceDensity, ScfConvergenceForce
 export ScfSaveCheckpoints, ScfDefaultCallback, AdaptiveDiagtol
 export ResponseOptions
 export direct_minimization
+export direct_minimization_freysoldt
 export newton
 export load_scfres, save_scfres
 include("scf/chi0models.jl")
@@ -186,6 +187,7 @@ include("scf/scf_solvers.jl")
 include("scf/nbands_algorithm.jl")
 include("scf/self_consistent_field.jl")
 include("scf/direct_minimization.jl")
+include("scf/freysoldt.jl")
 include("scf/newton.jl")
 include("scf/scfres.jl")
 include("scf/anderson.jl")
