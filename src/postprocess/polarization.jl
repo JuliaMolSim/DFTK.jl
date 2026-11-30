@@ -5,10 +5,12 @@
 #
 # The fully reduced electronic polarization is:
 #   Pel_α({uₙₖ}) = -i/2π Σₙₖ wₖfₙₖ <uₙₖ|∂k_α uₙₖ>
-# and the fully reduced ionic polarization is: (Rₛ in reduced coordinates)
+# and the fully reduced ionic polarization is: ( = atom position in reduced coordinates)
 #   Pion_α = Σₛ Zₛ Rₛ_α.
 # The Cartesian polarization is:
-#   Pcart = L/Ω P
+#   Pcart = L/Ω P.
+# In these equations, Rₛ is the position of atom s in reduced coordinates,
+# L is the lattice, and Ω is the volume of a unit cell.
 #
 # At nonzero field, the {uₙₖ} minimize the electric enthalpy functional:
 #   F({uₙₖ}, E) = Energy({uₙₖ}) - E ⋅ Ptot({uₙₖ}).
@@ -32,7 +34,6 @@
 #
 # Polarization derivative ∂P_α/∂θ:
 # ∂Pel_α({uₙₖ})/∂θ = -i/2π * Σₙₖ wₖfₙₖ (<∂θ uₙₖ|∂k_α uₙₖ> + <uₙₖ|∂k_α∂θ uₙₖ>)
-#                 (by parts)
 #                 = -i/2π * Σₙₖ wₖfₙₖ (<∂θ uₙₖ|∂k_α uₙₖ> + ∂k_α <uₙₖ|∂θ uₙₖ> - <∂k_α uₙₖ|∂θ uₙₖ>)
 #                 (<uₙₖ|∂θ uₙₖ> = 0 from Sternheimer for insulators)
 #                 = -i/2π * Σₙₖ wₖfₙₖ (<∂θ uₙₖ|∂k_α uₙₖ> - <∂k_α uₙₖ|∂θ uₙₖ>)

@@ -30,7 +30,6 @@ for details. In Voigt notation one would use the vector
     Tstress = promote_type(T, real(eltype(ψ[1])))
     # compute the Hellmann-Feynman energy (with fixed ψ/occ/ρ)
     function HF_energy(lattice)
-        basis = basis
         new_model = Model(basis.model; lattice)
         new_basis = PlaneWaveBasis(basis; model=new_model)
         ρ = compute_density(new_basis, ψ, occupation)

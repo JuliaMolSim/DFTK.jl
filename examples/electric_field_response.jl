@@ -7,9 +7,9 @@
 #
 # Due to the difficulty of defining the electronic polarization and the
 # effect of an electric field for an infinite crystal, these two kinds of
-# responses do not fall in the AD-DFPT framework implemented by DFTK.[^SPH25]
-# Still, you can compute them with DFTK, with XC functionals up to the meta-GGA
-# level of theory.[^PSH26]
+# responses go beyond a simple application of the AD-DFPT framework.[^SPH25]
+# Note that the approach we will show here works with XC functionals up to
+# the meta-GGA level of theory.[^PSH26]
 #
 # [^SPH25]:
 #     Schmitz, N. F., Ploumhans, B. & Herbst, M. F. (2026)
@@ -25,16 +25,16 @@
 # As a first example, we compute Born effective charges for
 # aluminium arsenide. They can be defined as
 # ```math
-# Z^\ast_{s\alpha \beta} = \Omega \frac{\mathrm d P_{\mathrm{cart},\beta}}{\mathrm d R_{\mathrm{cart},s\alpha}},
+# Z^*_{s\alpha,\beta} = \Omega \frac{\mathrm d P_{\mathrm{cart},\beta}}{\mathrm d R_{\mathrm{cart},s\alpha}},
 # ```
 # i.e. the derivative of the polarization in Cartesian direction ``\beta``
 # wrt. displacing atom ``s`` in Cartesian direction ``\alpha``.
 #
 # For aluminium arsenide, there is only one independent Born effective charge due to symmetries.
 # Let's calculate it by computing the polarization response wrt. moving the first
-# Ga atom in Cartesian direction x.
+# Al atom in Cartesian direction x.
 #
-# Let's already import the required packages and setup the crystal:
+# We start by importing the required packages and setting up the crystal:
 
 using DFTK
 using ForwardDiff
@@ -53,8 +53,8 @@ atoms     = [Al, As]
 positions = [zeros(3), ones(3)/4];
 
 # To speed up the calculation, we will make use of symmetries.
-# Let's only use the symmetries that are compatible with the response we will compute,
-# by performing symmetry detection with a slightly distorted atom:
+# We can only use those that are compatible with the response we will compute;
+# we identify them by performing symmetry detection with a slightly distorted atom:
 symmetries = let
     δpos = [lattice \ [1, 0, 0], [0, 0, 0]]
     model = model_DFT(lattice, atoms, positions + 0.01 * δpos;
@@ -99,7 +99,7 @@ dfptres = DFTK.solve_ΩplusK_split(scfres, δHextψ; tol=1e-6);
 dPel_dR = electronic_polarization_derivative(basis, scfres.occupation, dfptres.δψ, δψδks)
 ΩdPel_cart_dR = lattice * dPel_dR
 Zstar_Al = ΩdPel_cart_dR[1] + charge_ionic(atoms[1])
-println("Z*(Al)_xx = ", Zstar_Al, " (units of e)")
+println("Z*(Al)_xx = ", Zstar_Al)
 
 # We find a Born effective charge of about 70 because of our **very loose** numerical settings,
 # in particular the $\mathbf{k}$-grid which needs to be rather fine for
@@ -107,13 +107,13 @@ println("Z*(Al)_xx = ", Zstar_Al, " (units of e)")
 #
 # Upon running the same calculation with ``E_\mathrm{cut} = 50`` Ha
 # and a converged $12 \times 12 \times 12$ $\mathbf{k}$-grid,
-# the value $Z^* = 2.14$ is obtained.
+# the value $Z^*_{xx} = 2.14$ is obtained.
 
 # ## Electric field responses
 # The Born effective charges can equivalently be computed as the derivative of
 # the force wrt. the strength of an applied electric field ``\mathcal E``:
 # ```math
-# Z^\ast_{s\alpha \beta} = \frac{\mathrm d F_{\mathrm{cart},s\alpha}}{\mathrm d \mathcal E_{\mathrm{cart},\beta}}.
+# Z^*_{s\alpha,\beta} = \frac{\mathrm d F_{\mathrm{cart},s\alpha}}{\mathrm d \mathcal E_{\mathrm{cart},\beta}}.
 # ```
 # For more complex systems this approach is generally preferred as it gives
 # the Born effective charges for all the atoms with only three response calculations:
@@ -138,7 +138,9 @@ println("Z*(Al)_xx = ", Zstar_Al, " (units of e)")
 # ```math
 # \mathrm{rhs}_{n\mathbf{k}} = \frac{i}{2\pi} \sum_\alpha \frac{\mathrm d u_{n\mathbf{k}}}{\mathrm d k_\alpha} \delta \mathcal E_\alpha,
 # ```
-# where the reduced electric field perturbation is $\delta \mathcal E = L^T \delta \mathcal E_\mathrm{cart}$.
+# where $\delta \mathcal E_\alpha$ is the electric field in reduced coordinates.
+# This latter quantity is calculated from the Cartesian electric field with
+# $\delta \mathcal E = L^T \delta \mathcal E_\mathrm{cart}$.
 #
 # Let's compute the response of the aluminium arsenide system above to an electric field
 # perturbation along Cartesian direction x. Note that we already computed the
@@ -152,7 +154,7 @@ println("Z*(Al)_xx = ", Zstar_Al, " (units of e)")
 δE = lattice' * [1, 0, 0]
 rhs = im/2π * (δψδks[1] * δE[1] + δψδks[2] * δE[2] + δψδks[3] * δE[3]);
 
-# Let's also make sure that the symmetries are compatible with the electric field perturbation:
+# We also make sure that the symmetries are compatible with the electric field perturbation:
 @assert all(symop -> symop.W'δE ≈ δE, symmetries)
 
 # All good, so we can call the DFPT solver:
@@ -171,8 +173,8 @@ dstresses_dE = ForwardDiff.derivative(0.0) do ε
                                  scfres.occupation + ε * dfptres_elfield.δoccupation)
 end
 
-println("Z*(Al)_xx = ", dF_dE[1][1] + DFTK.charge_ionic(atoms[1]), " (units of e)")
-println("ϵ_xx = ", 1 + 4π * dPel_cart_dE[1], " (units of ϵ₀)")
+println("Z*(Al)_xx = ", dF_dE[1][1] + DFTK.charge_ionic(atoms[1]))
+println("ϵ_xx = ", 1 + 4π * dPel_cart_dE[1])
 println("e_14 = ", -DFTK.full_stress_to_voigt(dstresses_dE)[4], " (a.u.)")
 println("e_14 = ", -DFTK.full_stress_to_voigt(dstresses_dE)[4] / austrip(1u"C/m^2"), " (C/m^2)")
 
@@ -181,7 +183,7 @@ println("e_14 = ", -DFTK.full_stress_to_voigt(dstresses_dE)[4] / austrip(1u"C/m^
 #
 # When increasing $E_\mathrm{cut}$ to $50$ Ha and the $\mathbf{k}$-grid
 # to $12 \times 12 \times 12$, the following numbers are obtained:
-# - Born effective charge: $Z^* = 2.14$
-# - Dielectric constant: $\epsilon_{xx} = 9.5 \epsilon_0$
+# - Born effective charge: $Z^*_{xx} = 2.14$
+# - Dielectric constant: $\epsilon_{xx} = 9.5$
 # - Clamped-ion piezoelectric constant: $e_{14} = -0.69$ C/m²
 
