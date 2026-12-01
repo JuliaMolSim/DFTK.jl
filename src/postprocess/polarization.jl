@@ -32,7 +32,8 @@
 # Hence, this approach cannot compute the polarization itself, but it can be used for
 # polarization derivatives and for electric field perturbations.
 #
-# Polarization derivative ∂P_α/∂θ:
+# The polarization derivative ∂P_α/∂θ is computed as follows,
+# with ∂k_α a shorthand for ∂/∂k_α and ∂θ a shorthand for ∂/∂θ:
 # ∂Pel_α({uₙₖ})/∂θ = -i/2π * Σₙₖ wₖfₙₖ (<∂θ uₙₖ|∂k_α uₙₖ> + <uₙₖ|∂k_α∂θ uₙₖ>)
 #                 = -i/2π * Σₙₖ wₖfₙₖ (<∂θ uₙₖ|∂k_α uₙₖ> + ∂k_α <uₙₖ|∂θ uₙₖ> - <∂k_α uₙₖ|∂θ uₙₖ>)
 #                 (<uₙₖ|∂θ uₙₖ> = 0 from Sternheimer for insulators)
@@ -50,21 +51,26 @@
 # The k-derivative can be evaluated numerically with finite differences, which
 # provides access to the polarization itself.
 #
-# Pick a direction α, denote the corresponding coordinate k∥ and the other two
+# Pick a direction α, denote the corresponding coordinate kα and the other two
 # directions k⟂. We also consider only occupied bands of occupation fₙₖ = f
-# and no symmetries so wₖ = 1/Nk⟂ 1/Nk∥
-# Pel_α({uₙₖ}) = -f/2π Σₙₖ wₖfₙₖ <uₙₖ|∂k_α uₙₖ>
-#             = -if/2π 1/Nk⟂ Σ_k⟂ Σ_k∥ <uₙₖ|1/Nk∥ ∂k∥ uₙₖ>
-#             = -if/2π 1/Nk⟂ Σ_k⟂ Σ_k∥ Tr( U(k)' 1/Nk∥ ∂k∥ U(k))
-# Approximate: (the Tr is purely imaginary, so keep only the Im part of the FD approximation)
-# Σ_k∥ Tr( U(k)' 1/Nk∥ ∂k∥ U(k)) ≈ Σ_k∥ i Im Tr( U(k)' U(k+Δk∥) - U(k)' U(k))
-#                                = Σ_k∥ i Im Tr( U(k)' U(k+Δk∥) - I)
-#                                (replace x - 1 ≈ log(x))
-#                                ≈ Σ_k∥ i Im Tr log U(k)' U(k+Δk∥)
-#                                (Tr log = log det)
-#                                = Σ_k∥ i Im log det U(k)' U(k+Δk∥)
+# and no symmetries so wₖ = 1/Nk⟂ 1/Nkα.
+# Pel_α({uₙₖ}) = -if/2π Σₙₖ wₖ <uₙₖ|∂k_α uₙₖ>
+#             = -if/2π 1/Nk⟂ Σ_k⟂ Σ_kα <uₙₖ|1/Nkα ∂kα uₙₖ>
+#             (Collect all the bands uₙₖ as columns of a matrix U(k))
+#             = -if/2π 1/Nk⟂ Σ_k⟂ Σ_kα Tr( U(k)' 1/Nkα ∂kα U(k))
+# We now approximate the derivative by finite differences. Note that:
+# - The length of Δkα is exactly 1/Nkα, so 1/Nkα ∂kα U(k) ≈ U(k+Δkα) - U(k)
+# - Tr( U(k)' 1/Nkα ∂kα U(k)) is purely imaginary, so we keep only the Im part
+#   of the FD approximation.
+# This gives:
+# Σ_kα Tr( U(k)' 1/Nkα ∂kα U(k) ) ≈ Σ_kα i Im Tr( U(k)' U(k+Δkα) - U(k)' U(k))
+#                                 = Σ_kα i Im Tr( U(k)' U(k+Δkα) - I)
+#                                 (replace x - 1 ≈ log(x))
+#                                 ≈ Σ_kα i Im Tr log( U(k)' U(k+Δkα) )
+#                                 (Tr log = log det)
+#                                 = Σ_kα i Im log det( U(k)' U(k+Δkα) )
 # So the full formula is:
-# Pel_α({uₙₖ}) = f/2π 1/Nk⟂ Σ_k⟂ Σ_k∥ Im log det U(k)' U(k+Δk∥)
+# Pel_α({uₙₖ}) = f/2π 1/Nk⟂ Σ_k⟂ Σ_kα Im log det( U(k)' U(k+Δkα) )
 # which is invariant under rotation of any U.
 #
 # See: King-Smith and Vanderbilt, Phys. Rev. B 47, 1651(R) (1993)
