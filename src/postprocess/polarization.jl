@@ -5,7 +5,7 @@
 #
 # The fully reduced electronic polarization is:
 #   Pel_α({uₙₖ}) = -i/2π Σₙₖ wₖfₙₖ <uₙₖ|∂k_α uₙₖ>
-# and the fully reduced ionic polarization is: ( = atom position in reduced coordinates)
+# and the fully reduced ionic polarization is:
 #   Pion_α = Σₛ Zₛ Rₛ_α.
 # The Cartesian polarization is:
 #   Pcart = L/Ω P.
