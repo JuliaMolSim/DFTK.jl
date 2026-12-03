@@ -348,7 +348,7 @@ end
         #use difference of subspaces rather than the difference of densities here
         Δρ = 0
         for i in length(ψ)
-            nspace = Int(sum(occupation[i])/2)
+            nspace = round(Int, sum(occupation[i])/2)
             ovlp = ψ[i][:,1:nspace]' * ψin[i][:,1:nspace]
             Δρ += sqrt(abs((nspace-norm(ovlp)^2)/nspace))
         end

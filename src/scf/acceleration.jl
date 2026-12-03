@@ -135,7 +135,9 @@ function accelerate(acc::Acceleration{PcdiisType}, xₙ, fxₙ, info)
 	k_states::Vector = []
 
 	for ik in 1:length(fxₙ.ψ)
-        mask = xₙ.occupation[ik] .> 0
+        occ= fxₙ.occupation[ik]
+        mask = eachindex(occ) .<= round(Int, sum(occ)/2)
+        #mask = xₙ.occupation[ik] .> 0
 	    old_length = length(mask)
 	    mask_ref = deepcopy(mask)
 	    resize!(mask_ref, size(ψ_ref[ik],2))
@@ -189,7 +191,8 @@ function accelerate(acc::Acceleration{PcdiisType}, xₙ, fxₙ, info)
             axpy!(βs[iβ], ΔΦ[iβ][ik], Φmix)
 		end
 
-        mask = xₙ.occupation[ik] .> 0
+        occ= fxₙ.occupation[ik]
+        mask = eachindex(occ) .<= round(Int, sum(occ)/2)
 		fxₙ.ψ[ik][:,mask] = Φmix
 		fxₙ.ψ[ik] = Matrix(qr(fxₙ.ψ[ik]).Q)
 	end
