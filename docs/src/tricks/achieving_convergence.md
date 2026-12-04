@@ -57,3 +57,10 @@ basis = PlaneWaveBasis(model; Ecut=15, kgrid=(3, 3, 3))
   ```@example convergence
   DFTK.scf_potential_mixing_adaptive(basis; tol=1e-10)
   ```
+
+- Try [energy-based Anderson acceleration](@ref DFTK.EnergyAndersonAcceleration)
+  with potential mixing. It fits a model of the free energy from the SCF history.
+  ```julia
+  DFTK.scf_potential_mixing(basis; mixing=LdosMixing(),
+                           acceleration=DFTK.EnergyAndersonAcceleration())
+  ```
