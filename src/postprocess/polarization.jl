@@ -42,7 +42,7 @@
 #                 =  1/2π * Σₙₖ wₖfₙₖ 2 Im <∂θ uₙₖ|∂k_α uₙₖ>.
 #
 # And for an electric field perturbation in direction α the DFPT rhs is
-# 1/wₖfₙₖ ∂²F/∂<uₙₖ|∂E_α = -1/wₖfₙₖ ∂Pel_α/∂<uₙₖ| = i/2π ∂k_α uₙₖ.
+# 1/wₖfₙₖ ∂²F/(∂<uₙₖ| ∂E_α) = -1/wₖfₙₖ ∂Pel_α/∂<uₙₖ| = i/2π ∂k_α uₙₖ.
 # So the steps are:
 # 1. Compute ∂k_α uₙₖ as response to ∂H/∂k_α (Sternheimer).
 # 2. Compute DFPT response to i/2π ∂k_α uₙₖ.

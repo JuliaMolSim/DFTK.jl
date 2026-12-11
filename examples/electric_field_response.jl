@@ -89,8 +89,11 @@ dfptres = DFTK.solve_ΩplusK_split(scfres, δHextψ; tol=1e-6);
 
 # To evaluate the polarization response, we need another ingredient:
 # the derivatives of the wavefunctions $u_{n\mathbf{k}}$ wrt. the wavevector $\mathbf{k}$.
-# This is done by calling the DFTK function [`compute_k_derivatives`](@ref):
-δψδks = compute_k_derivatives(scfres; tol=1e-8);
+# This is done by calling the DFTK function [`compute_k_derivatives`](@ref).
+#
+# Note that the chosen `1e-7` tolerance is indicative and should be checked in
+# production calculations.
+δψδks = compute_k_derivatives(scfres; tol=1e-7);
 
 # Finally, evaluate the electronic polarization response, and add the ionic contribution.
 # Note that [`electronic_polarization_derivative`](@ref) computes the fully reduced polarization
