@@ -104,8 +104,11 @@ function ifft!(f_real::AbstractArray3, fft_grid::FFTGrid,
     fill!(f_real, 0)
     @inbounds f_real[Gvec_mapping] = f_fourier
 
-    # Perform iFFT, equivalent to mul!(f_real, fft_grid.ipBFFT, f_real)
-    f_real = fft_grid.ipBFFT * f_real
+    # Perform iFFT, equivalent to mul!(f_real, fft_grid.ipBFFT, f_real).
+    # If the element type of f_real does not match the plan (e.g. Dual numbers on a
+    # Float64 basis), the product is a new array, which is copied back to f_real.
+    f_transformed = fft_grid.ipBFFT * f_real
+    f_transformed === f_real || (f_real .= f_transformed)
     normalize && (f_real .*= fft_grid.ifft_normalization)
     f_real
 end
@@ -126,8 +129,10 @@ function ifft(fft_grid::FFTGrid, f_fourier::AbstractArray)
     end
     f_real
 end
-function ifft(fft_grid::FFTGrid, Gvec_mapping::AbstractVector{Int}, f_fourier::AbstractVector; kwargs...)
-    ifft!(similar(f_fourier, fft_grid.fft_size...), fft_grid, Gvec_mapping, f_fourier; kwargs...)
+function ifft(fft_grid::FFTGrid{T}, Gvec_mapping::AbstractVector{Int},
+              f_fourier::AbstractVector{U}; kwargs...) where {T, U}
+    f_real = similar(f_fourier, complex(promote_type(T, U)), fft_grid.fft_size...)
+    ifft!(f_real, fft_grid, Gvec_mapping, f_fourier; kwargs...)
 end
 """
 Perform a real valued iFFT; see [`ifft`](@ref). Note that this function

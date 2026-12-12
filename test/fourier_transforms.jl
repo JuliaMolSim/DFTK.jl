@@ -1,6 +1,7 @@
 @testitem "FFT and IFFT are an identity" setup=[TestCases] begin
     using DFTK
     using DFTK: PlaneWaveBasis, ifft!, fft!, ifft, fft
+    using ForwardDiff
     using LinearAlgebra
     silicon = TestCases.silicon
 
@@ -43,5 +44,25 @@
 
         @test maximum(abs.(f2_G - f_G)) < 1e-12
         @test maximum(abs.(f2_R - f_R)) < 1e-12
+    end
+
+    @testset "iFFT of data with a different element type than the basis" begin
+        kpt  = pw.kpoints[2]
+        f_G  = randn(ComplexF64, length(G_vectors(pw, kpt)))
+        δf_G = randn(ComplexF64, length(G_vectors(pw, kpt)))
+
+        f_G_single = ComplexF32.(f_G)
+        f_R_single = similar(f_G_single, pw.fft_size...)
+        ifft!(f_R_single, pw, kpt, f_G_single)
+        @test maximum(abs.(f_R_single - ifft(pw, kpt, f_G))) < 1e-5
+
+        f_G_dual = f_G + ForwardDiff.Dual(0.0, 1.0) * δf_G
+        f_R_dual = similar(f_G_dual, pw.fft_size...)
+        ifft!(f_R_dual, pw, kpt, f_G_dual)
+        @test maximum(abs.(ForwardDiff.value.(f_R_dual) - ifft(pw, kpt, f_G))) < 1e-12
+        @test maximum(abs.(ForwardDiff.partials.(f_R_dual, 1) - ifft(pw, kpt, δf_G))) < 1e-12
+
+        f_G_real = randn(Float64, length(G_vectors(pw, kpt)))
+        @test maximum(abs.(ifft(pw, kpt, f_G_real) - ifft(pw, kpt, complex(f_G_real)))) < 1e-12
     end
 end
