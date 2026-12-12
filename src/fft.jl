@@ -155,6 +155,11 @@ function fft!(f_fourier::AbstractArray3, fft_grid::FFTGrid, f_real::AbstractArra
 end
 function fft!(f_fourier::AbstractVector, fft_grid::FFTGrid,
               Gvec_mapping::AbstractVector{Int}, f_real::AbstractArray3; normalize=true)
+    # f_real holds values on the real-space grid, which can be real or complex numbers.
+    # The FFT plan needs complex ones.
+    if eltype(f_real) <: Real
+        f_real = complex.(f_real)
+    end
 
     # Perform FFT, equivalent to mul!(f_real, fft_grid.ipFFT, f_real)
     f_real = fft_grid.ipFFT * f_real
@@ -183,8 +188,10 @@ end
 
 
 # TODO optimize this
-function fft(fft_grid::FFTGrid, Gvec_mapping::AbstractVector{Int}, f_real::AbstractArray3; kwargs...)
-    fft!(similar(f_real, length(Gvec_mapping)), fft_grid, Gvec_mapping, copy(f_real); kwargs...)
+function fft(fft_grid::FFTGrid{T}, Gvec_mapping::AbstractVector{Int},
+             f_real::AbstractArray3{U}; kwargs...) where {T, U}
+    f_fourier = similar(f_real, complex(promote_type(T, U)), length(Gvec_mapping))
+    fft!(f_fourier, fft_grid, Gvec_mapping, copy(f_real); kwargs...)
 end
 
 # returns matrix representations of the ifft and fft matrices. For debug purposes.

@@ -65,4 +65,18 @@
         f_G_real = randn(Float64, length(G_vectors(pw, kpt)))
         @test maximum(abs.(ifft(pw, kpt, f_G_real) - ifft(pw, kpt, complex(f_G_real)))) < 1e-12
     end
+
+    @testset "FFT of real data to the spherical basis set" begin
+        kpt  = pw.kpoints[2]
+        f_R  = randn(Float64, pw.fft_size...)
+        δf_R = randn(Float64, pw.fft_size...)
+        f_G  = fft(pw, kpt, complex(f_R))
+        δf_G = fft(pw, kpt, complex(δf_R))
+
+        @test maximum(abs.(fft(pw, kpt, f_R) - f_G)) < 1e-12
+
+        f_G_dual = fft(pw, kpt, f_R + ForwardDiff.Dual(0.0, 1.0) * δf_R)
+        @test maximum(abs.(ForwardDiff.value.(f_G_dual) - f_G)) < 1e-12
+        @test maximum(abs.(ForwardDiff.partials.(f_G_dual, 1) - δf_G)) < 1e-12
+    end
 end
