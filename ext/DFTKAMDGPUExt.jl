@@ -11,6 +11,15 @@ function DFTK.memory_usage(::GPU{<:AMDGPU.ROCArray})
     merge(DFTK.memory_usage(CPU()), (; gpu=AMDGPU.memory_stats().live))
 end
 
+# rocFFT defines mul! only for out-of-place plans and applies in-place plans with *,
+# but DFTK's ifft! and fft! apply the in-place plans with mul!.
+function LinearAlgebra.mul!(y::AMDGPU.ROCArray{T, N},
+                            p::AMDGPU.rocFFT.cROCFFTPlan{T, K, true, N},
+                            x::AMDGPU.ROCArray{T, N}) where {T, K, N}
+    y === x || copyto!(y, x)
+    p * y
+end
+
 # Additional performance-related workarounds and fixes can be found in the file
 # ext/LOBPCGEigensolverAMDGPUExt.jl in https://github.com/JuliaMolSim/LOBPCGEigensolver.jl
 # As of August 2026 this is mostly for the 5-argument mul! function.

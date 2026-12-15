@@ -51,10 +51,7 @@
         f_G  = randn(ComplexF64, length(G_vectors(pw, kpt)))
         δf_G = randn(ComplexF64, length(G_vectors(pw, kpt)))
 
-        f_G_single = ComplexF32.(f_G)
-        f_R_single = similar(f_G_single, pw.fft_size...)
-        ifft!(f_R_single, pw, kpt, f_G_single)
-        @test maximum(abs.(f_R_single - ifft(pw, kpt, f_G))) < 1e-5
+        @test maximum(abs.(ifft(pw, kpt, ComplexF32.(f_G)) - ifft(pw, kpt, f_G))) < 1e-5
 
         f_G_dual = f_G + ForwardDiff.Dual(0.0, 1.0) * δf_G
         f_R_dual = similar(f_G_dual, pw.fft_size...)
@@ -74,6 +71,7 @@
         δf_G = fft(pw, kpt, complex(δf_R))
 
         @test maximum(abs.(fft(pw, kpt, f_R) - f_G)) < 1e-12
+        @test maximum(abs.(fft(pw, kpt, ComplexF32.(f_R)) - f_G)) < 1e-5
 
         f_G_dual = fft(pw, kpt, f_R + ForwardDiff.Dual(0.0, 1.0) * δf_R)
         @test maximum(abs.(ForwardDiff.value.(f_G_dual) - f_G)) < 1e-12

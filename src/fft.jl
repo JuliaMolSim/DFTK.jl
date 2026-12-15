@@ -104,11 +104,7 @@ function ifft!(f_real::AbstractArray3, fft_grid::FFTGrid,
     fill!(f_real, 0)
     @inbounds f_real[Gvec_mapping] = f_fourier
 
-    # Perform iFFT, equivalent to mul!(f_real, fft_grid.ipBFFT, f_real).
-    # If the element type of f_real does not match the plan (e.g. Dual numbers on a
-    # Float64 basis), the product is a new array, which is copied back to f_real.
-    f_transformed = fft_grid.ipBFFT * f_real
-    f_transformed === f_real || (f_real .= f_transformed)
+    mul!(f_real, fft_grid.ipBFFT, f_real)  # perform iFFT
     normalize && (f_real .*= fft_grid.ifft_normalization)
     f_real
 end
@@ -155,14 +151,7 @@ function fft!(f_fourier::AbstractArray3, fft_grid::FFTGrid, f_real::AbstractArra
 end
 function fft!(f_fourier::AbstractVector, fft_grid::FFTGrid,
               Gvec_mapping::AbstractVector{Int}, f_real::AbstractArray3; normalize=true)
-    # f_real holds values on the real-space grid, which can be real or complex numbers.
-    # The FFT plan needs complex ones.
-    if eltype(f_real) <: Real
-        f_real = complex.(f_real)
-    end
-
-    # Perform FFT, equivalent to mul!(f_real, fft_grid.ipFFT, f_real)
-    f_real = fft_grid.ipFFT * f_real
+    mul!(f_real, fft_grid.ipFFT, f_real)  # perform FFT
 
     # Truncate
     map!(i -> f_real[i], f_fourier, Gvec_mapping)
@@ -190,8 +179,11 @@ end
 # TODO optimize this
 function fft(fft_grid::FFTGrid{T}, Gvec_mapping::AbstractVector{Int},
              f_real::AbstractArray3{U}; kwargs...) where {T, U}
+    # fft! transforms f_real in place, so it gets a complex copy of the element type of f_fourier
     f_fourier = similar(f_real, complex(promote_type(T, U)), length(Gvec_mapping))
-    fft!(f_fourier, fft_grid, Gvec_mapping, copy(f_real); kwargs...)
+    f_real_complex = similar(f_real, eltype(f_fourier))
+    f_real_complex .= f_real
+    fft!(f_fourier, fft_grid, Gvec_mapping, f_real_complex; kwargs...)
 end
 
 # returns matrix representations of the ifft and fft matrices. For debug purposes.
