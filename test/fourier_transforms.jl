@@ -1,6 +1,7 @@
 @testitem "FFT and IFFT are an identity" setup=[TestCases] begin
     using DFTK
     using DFTK: PlaneWaveBasis, ifft!, fft!, ifft, fft
+    using ForwardDiff
     using LinearAlgebra
     silicon = TestCases.silicon
 
@@ -43,5 +44,37 @@
 
         @test maximum(abs.(f2_G - f_G)) < 1e-12
         @test maximum(abs.(f2_R - f_R)) < 1e-12
+    end
+
+    @testset "iFFT of data with a different element type than the basis" begin
+        kpt  = pw.kpoints[2]
+        f_G  = randn(ComplexF64, length(G_vectors(pw, kpt)))
+        δf_G = randn(ComplexF64, length(G_vectors(pw, kpt)))
+
+        @test maximum(abs.(ifft(pw, kpt, ComplexF32.(f_G)) - ifft(pw, kpt, f_G))) < 1e-5
+
+        f_G_dual = f_G + ForwardDiff.Dual(0.0, 1.0) * δf_G
+        f_R_dual = similar(f_G_dual, pw.fft_size...)
+        ifft!(f_R_dual, pw, kpt, f_G_dual)
+        @test maximum(abs.(ForwardDiff.value.(f_R_dual) - ifft(pw, kpt, f_G))) < 1e-12
+        @test maximum(abs.(ForwardDiff.partials.(f_R_dual, 1) - ifft(pw, kpt, δf_G))) < 1e-12
+
+        f_G_real = randn(Float64, length(G_vectors(pw, kpt)))
+        @test maximum(abs.(ifft(pw, kpt, f_G_real) - ifft(pw, kpt, complex(f_G_real)))) < 1e-12
+    end
+
+    @testset "FFT of real data to the spherical basis set" begin
+        kpt  = pw.kpoints[2]
+        f_R  = randn(Float64, pw.fft_size...)
+        δf_R = randn(Float64, pw.fft_size...)
+        f_G  = fft(pw, kpt, complex(f_R))
+        δf_G = fft(pw, kpt, complex(δf_R))
+
+        @test maximum(abs.(fft(pw, kpt, f_R) - f_G)) < 1e-12
+        @test maximum(abs.(fft(pw, kpt, ComplexF32.(f_R)) - f_G)) < 1e-5
+
+        f_G_dual = fft(pw, kpt, f_R + ForwardDiff.Dual(0.0, 1.0) * δf_R)
+        @test maximum(abs.(ForwardDiff.value.(f_G_dual) - f_G)) < 1e-12
+        @test maximum(abs.(ForwardDiff.partials.(f_G_dual, 1) - δf_G)) < 1e-12
     end
 end
