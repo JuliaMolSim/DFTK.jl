@@ -104,6 +104,44 @@ function test_consistency_term(term; rtol=1e-4, atol=1e-8, ε=1e-6,
 end
 end
 
+@testitem "Libxc density clipping" begin
+    using DFTK
+    using ForwardDiff
+
+    for id in (:lda_c_pw, :gga_c_pbe, :mgga_x_r2scan, :mgga_x_r2scanl)
+        @testset "$id" begin
+            f = DFTK.DispatchFunctional(id)
+            threshold = DFTK.Libxc.Functional(id; n_spin=2).density_threshold
+            # Both floored spin channels, an ordinary point, and a screened point.
+            ρ = [1e-2 -1e-4 1e-2 -2e-2; -1e-4 1e-2 2e-3 1e-2]
+            σ = [1e-8 2e-8 1e-8 2e-8; 0.0 0.0 0.0 0.0; 2e-8 1e-8 2e-8 1e-8]
+            τ = fill(1e-3, size(ρ))
+            Δρ = zero(ρ)
+            args(ρ) = (ρ, map(A -> convert.(eltype(ρ), A), (σ, τ, Δρ))...)
+            energy(ρ) = DFTK.energy_density(f, args(ρ)...)
+            potential(ρ) = DFTK.potential_terms(f, args(ρ)...)
+
+            ρ_clipped = max.(ρ, threshold)
+            ρ_clipped[:, 4] .= 0
+            terms = potential(ρ)
+            @test terms.e ≈ energy(ρ)
+            @test terms.e ≈ energy(ρ_clipped)
+            @test iszero(terms.Vρ[2, 1]) && iszero(terms.Vρ[1, 2])
+            @test iszero(terms.e[4]) && iszero(terms.Vρ[:, 4])
+
+            # Vary only the density so sigma and tau clipping do not enter this check.
+            δρ = [1e-3 2e-4 1e-3 2e-4; 2e-4 1e-3 2e-4 1e-3]
+            h = 1e-4
+            @test sum(terms.Vρ .* δρ; dims=1) ≈ (energy(ρ + h*δρ) - energy(ρ - h*δρ)) / (2h)
+            @test ForwardDiff.derivative(t -> energy(ρ + t*δρ), 0.0) ≈
+                  sum(terms.Vρ .* δρ; dims=1)
+            ad = ForwardDiff.derivative(t -> potential(ρ + t*δρ).Vρ, 0.0)
+            fd = (potential(ρ + h*δρ).Vρ - potential(ρ - h*δρ).Vρ) / (2h)
+            @test ad ≈ fd rtol=1e-6
+        end
+    end
+end
+
 
 @testitem "Hamiltonian consistency" setup=[TestCases, HamConsistency] tags=[:dont_test_mpi] begin
     using DFTK
