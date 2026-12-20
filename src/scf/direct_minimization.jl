@@ -61,22 +61,45 @@ end
 
 
 """
-Computes the ground state by direct minimization. `kwargs...` are
-passed to `Optim.Options()` and `optim_method` selects the optim approach
-which is employed.
+    direct_minimization(basis::PlaneWaveBasis; algorithm=:auto, kwargs...)
+
+Minimize the Kohn–Sham energy or finite-temperature free energy. The default
+uses [`direct_minimization_freysoldt`](@ref) for CPU semilocal DFT on
+symmetry-compatible FFT grids, including gapped systems at zero temperature
+and metals at positive temperature.
+
+Select `algorithm=:freysoldt` to request that method explicitly. The original
+Optim-based method remains available with `algorithm=:optim`. Automatic
+selection retains the original method for other models and grids or when
+called with options specific to that method.
 """
-function direct_minimization(basis::PlaneWaveBasis{T};
-                             ψ=nothing,
-                             tol=1e-6,
-                             is_converged=ScfConvergenceDensity(tol),
-                             maxiter=1_000,
-                             prec_type=PreconditionerTPA,
-                             callback=ScfDefaultCallback(),
-                             optim_method=Optim.LBFGS,
-                             alphaguess=LineSearches.InitialStatic(),
-                             linesearch=LineSearches.BackTracking(),
-                             seed=nothing,
-                             kwargs...) where {T}
+function direct_minimization(basis::PlaneWaveBasis; algorithm=:auto, kwargs...)
+    if algorithm == :auto
+        freysoldt_keywords = (:ρ, :ψ, :tol, :stationarity_tol, :maxiter, :κ, :eigensolver,
+                              :diagtolalg, :nbandsalg, :fermialg, :callback, :seed)
+        supported = basis.architecture isa CPU && _freysoldt_supported_terms(basis) &&
+                    _freysoldt_compatible_grid(basis) && any(term -> term isa TermXc, basis.terms)
+        algorithm = supported && all(in(freysoldt_keywords), keys(kwargs)) ?
+                    :freysoldt : :optim
+    end
+    algorithm == :freysoldt && return direct_minimization_freysoldt(basis; kwargs...)
+    algorithm == :optim && return _direct_minimization_optim(basis; kwargs...)
+    throw(ArgumentError("Unknown direct minimization algorithm: $algorithm"))
+end
+
+# The legacy method accepts Optim.Options keywords and user-defined convergence tests.
+function _direct_minimization_optim(basis::PlaneWaveBasis{T};
+                                    ψ=nothing,
+                                    tol=1e-6,
+                                    is_converged=ScfConvergenceDensity(tol),
+                                    maxiter=1_000,
+                                    prec_type=PreconditionerTPA,
+                                    callback=ScfDefaultCallback(),
+                                    optim_method=Optim.LBFGS,
+                                    alphaguess=LineSearches.InitialStatic(),
+                                    linesearch=LineSearches.BackTracking(),
+                                    seed=nothing,
+                                    kwargs...) where {T}
     if mpi_nprocs(basis.comm_kpts) > 1
         # need synchronization in Optim
         error("Direct minimization with MPI is not supported yet")
