@@ -150,6 +150,7 @@ FixedDamping() = FixedDamping(0.8)
 propose_backtrack_damping(damping::FixedDamping) = damping.α
 trial_damping(damping::FixedDamping, args...) = damping.α
 
+_scf_potential_step(acceleration, info, α) = acceleration(info.Vin, α, info.Pinv_δV)
 
 # Notice: For adaptive damping to run smoothly, multiple defaults need to be changed.
 #         See the function scf_potential_mixing_adaptive for that use case.
@@ -231,7 +232,7 @@ Simple SCF algorithm using potential mixing. Parameters are largely the same as
 
         # Ensure same α on all processors
         α_trial = mpi_bcast(α_trial, 0, basis.comm_kpts)
-        δV = (acceleration(info.Vin, α_trial, info.Pinv_δV) - info.Vin) / α_trial
+        δV = (_scf_potential_step(acceleration, info, α_trial) - info.Vin) / α_trial
 
         # Determine damping and take next step
         guess   = info.ψ

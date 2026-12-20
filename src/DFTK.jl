@@ -190,6 +190,7 @@ include("scf/newton.jl")
 include("scf/scfres.jl")
 include("scf/anderson.jl")
 include("scf/potential_mixing.jl")
+include("scf/energy_anderson.jl")
 
 export symmetry_operations
 export standardize_atoms
