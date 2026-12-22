@@ -13,26 +13,22 @@
     scfres = self_consistent_field(basis; tol=1e-10, callback=identity)
 
     n_occ = 4
-    kpt  = basis.kpoints[1]
     ψk   = scfres.ψ[1][:, 1:n_occ]
     occk = scfres.occupation[1][1:n_occ]
-    ψk_real = similar(ψk, eltype(ψk), basis.fft_size..., n_occ)
-    @views for n = 1:n_occ
-        ifft!(ψk_real[:, :, :, n], basis, kpt, ψk[:, n])
-    end
+    occupied = (; basis.kpoints, basis.kweights, ψ=[ψk], occupation=[occk])
 
     q = zero(Vec3{Float64})  # Gamma-only
 
     k_probe = eval_kernel_fourier(ProbeCharge(BareCoulomb()), basis, q)
     @testset "Coulomb with ProbeCharge" begin
-        E_probe = exx_energy_only(basis, 1, [k_probe], [q], [ψk_real], [occk])
+        E_probe = exx_energy_only(basis, 1, [k_probe], [q], occupied)
         E_ref = -2.3383182267689455
         @test abs(E_ref - E_probe) < 1e-6
     end
 
     @testset "Coulomb with ReplaceSingularity" begin
         k_neglect = eval_kernel_fourier(ReplaceSingularity(BareCoulomb(), 0.0), basis, q)
-        E_neglect = exx_energy_only(basis, 1, [k_neglect], [q], [ψk_real], [occk])
+        E_neglect = exx_energy_only(basis, 1, [k_neglect], [q], occupied)
         E_ref = -0.7349576391625812
         @test abs(E_ref - E_neglect) < 1e-6
         @test norm(k_neglect[2:end] - k_probe[2:end]) < 1e-6
@@ -40,14 +36,14 @@
 
     @testset "LongRangeCoulomb with ProbeCharge" begin
         k_lr = eval_kernel_fourier(ProbeCharge(LongRangeCoulomb(0.1)), basis, q)
-        E_lr = exx_energy_only(basis, 1, [k_lr], [q], [ψk_real], [occk])
+        E_lr = exx_energy_only(basis, 1, [k_lr], [q], occupied)
         E_ref = -0.44269774759135383
         @test abs(E_ref - E_lr) < 1e-6
     end
 
     @testset "ShortRangeCoulomb" begin
         k_sr = eval_kernel_fourier(ShortRangeCoulomb(0.1), basis, q)
-        E_sr = exx_energy_only(basis, 1, [k_sr], [q], [ψk_real], [occk])
+        E_sr = exx_energy_only(basis, 1, [k_sr], [q], occupied)
         E_ref = -5.384700394473846
         @test abs(E_ref - E_sr) < 1e-6
     end
@@ -67,7 +63,7 @@
 
     @testset "SphericallyTruncatedCoulomb" begin
         k_strunc = eval_kernel_fourier(SphericallyTruncatedCoulomb(), basis, q)
-        E_strunc = exx_energy_only(basis, 1, [k_strunc], [q], [ψk_real], [occk])
+        E_strunc = exx_energy_only(basis, 1, [k_strunc], [q], occupied)
         E_ref = -2.3601703303468677
         @test abs(E_ref - E_strunc) < 1e-6
 
@@ -76,14 +72,14 @@
 
     @testset "WignerSeitzTruncatedCoulomb" begin
         k_wstrunc = eval_kernel_fourier(WignerSeitzTruncatedCoulomb(), basis, q)
-        E_wstrunc = exx_energy_only(basis, 1, [k_wstrunc], [q], [ψk_real], [occk])
+        E_wstrunc = exx_energy_only(basis, 1, [k_wstrunc], [q], occupied)
         E_ref = -2.345693220097827
         @test abs(E_ref - E_wstrunc) < 1e-6
     end
 
     @testset "VoxelAverage" begin
         k_voxavg = eval_kernel_fourier(VoxelAverage(BareCoulomb()), basis, q)
-        E_voxavg = exx_energy_only(basis, 1, [k_voxavg], [q], [ψk_real], [occk])
+        E_voxavg = exx_energy_only(basis, 1, [k_voxavg], [q], occupied)
         E_ref = -2.2490445915201622
         @test abs(E_ref - E_voxavg) < 1e-6
     end
@@ -230,19 +226,18 @@ end
         # Model a Gaussian localized charge with real-space standard deviation of 1/\sqrt{c}
         # At Ecut=15 (Gsq_max = 30), exp(-30 / 2.0) ≈ 3e-7, guaranteeing zero truncation ringing.
         ψk = zeros(ComplexF64, length(kpt.G_vectors), 1)
-        ψk_real = zeros(ComplexF64, basis.fft_size..., 1)
         for (iG, G) in enumerate(kpt.G_vectors)
             G_cart = basis.model.recip_lattice * G
             Gsq = sum(abs2, G_cart)
             ψk[iG, 1] = exp(-Gsq / c)
         end
-        @views ifft!(ψk_real[:, :, :, 1], basis, kpt, ψk[:, 1])
-        ψk_real ./= sqrt(sum(abs2, ψk_real) * basis.dvol)  # normalise ψk
+        ψk ./= norm(ψk)  # normalise ψk
         occk = [2.0]
+        occupied = (; basis.kpoints, basis.kweights, ψ=[ψk], occupation=[occk])
 
         q = zero(Vec3{Float64})  # Γ-only
         kernel_values = eval_kernel_fourier(kernel, basis, q)
-        exx_energy_only(basis, 1, [kernel_values], [q], [ψk_real], [occk])
+        exx_energy_only(basis, 1, [kernel_values], [q], occupied)
     end
 
     # Extrapolate E(a) = E_inf + c * exp(-alpha a) for equally spaced a_vals

@@ -181,49 +181,59 @@ function apply!(Hψ, op::DivAgradOperator, ψ;
 end
 # TODO Implement  Base.Matrix(op::DivAgradOperator)
 
-struct ExchangeOperator{T <: Real,Tkernel,Tq,Tpsi,Tocc <: Vector{<:Vector}} <: RealFourierOperator
+struct ExchangeOperator{T <: Real,Tkernel,Tq,Tocc} <: RealFourierOperator
     basis::PlaneWaveBasis{T}
     kpoint::Kpoint{T}
     interaction_kernels::Tkernel  # Vector{Array{T,3}}: kernel on the FFT cube, one per q
     q_points::Tq                  # Vector{Vec3{T}}: momentum transfers (reduced coords)
-    ψ_occ_real::Tpsi              # Store precomputed real-space orbitals
-    occ_occ::Tocc                 # occupied occupations (cannot be on the GPU)
+    occupied::Tocc                # Occupied orbitals of all k-points (incl. other MPI
+    #                             # ranks) in Fourier space, result of gather_occupied
 end
 function apply!(Hψ, op::ExchangeOperator, ψ)
-    basis = op.basis
     kpt = op.kpoint
-    # kernel_q holds the Fourier components of the interaction kernel at G+q
+    ψnkp_real = similar(ψ.real)
     for (q, kernel_q) in zip(op.q_points, op.interaction_kernels)
-        # k - q is equivalent to the basis k-point k' = k - q + ΔG
-        ikp, ΔG = find_equivalent_kpt(basis, kpt.coordinate - q, kpt.spin)
-        phase_forward = map(r -> cis2pi(-dot(ΔG, r)), r_vectors(basis))
-        phase_reverse = map(r -> cis2pi( dot(ΔG, r)), r_vectors(basis))
+        # k - q is equivalent to the k-point k' = k - q + ΔG
+        ikp, ΔG = find_equivalent_kpt(op.occupied.kpoints, kpt.coordinate - q, kpt.spin)
 
-        # get occupied orbitals at k' in real-space
-        ψkp_real = op.ψ_occ_real[ikp]
-
-        # Hψ = - ∑_n f_n ψ_n(r) ∫ (ψ_n)†(r') * ψ(r') / |r-r'| dr'
-        for (n, ψnkp_real) in enumerate(eachslice(ψkp_real, dims=4))
-            x_real   = conj(ψnkp_real) .* ψ.real .* phase_forward
-            # TODO Some symmetrisation of x_real might be needed here ...
-    
-            # Compute integral by Poisson solve
-            x_four  = fft(basis, x_real) 
-            Vx_four = x_four .* kernel_q
-            Vx_real = ifft(basis, Vx_four) 
-    
-            # Exact exchange is quadratic in occupations but linear in spin,
-            # hence we need to undo the fact that in DFTK for non-spin-polarized calcuations
-            # orbitals are considered as spin orbitals and thus occupations run from 0 to 2
-            # We do this by dividing by the filled_occupation.
-            fac_nk = op.occ_occ[ikp][n] / filled_occupation(basis.model)
-         
-            fac_nk *= basis.kweights[ikp] # use k'-weight
-    
-            # Real-space multiply and accumulate
-            Hψ.real .-= fac_nk .* ψnkp_real .* Vx_real .* phase_reverse
-        end
+        # Occupied orbitals at k' are transformed to real space only when needed,
+        # one at a time, which saves memory
+        kpt_kp = op.occupied.kpoints[ikp]
+        ψkp_real = (ifft!(ψnkp_real, op.basis, kpt_kp, ψnkp)
+                    for ψnkp in eachcol(op.occupied.ψ[ikp]))
+        phase = map(r -> cis2pi(-dot(ΔG, r)), r_vectors(op.basis))
+        add_exchange_kp!(Hψ.real, op.basis, ψ.real, ψkp_real, op.occupied.occupation[ikp],
+                         op.occupied.kweights[ikp], kernel_q, phase)
     end
+end
+
+# Add to Vψk_real (with ψk_real at kpoint k) the exchange contribution of the occupied
+# orbitals ψkp_real (an iterator over real-space orbitals) at k' = k - q + ΔG, i.e.
+#     Vψ(r) -= ∑_n f_n w_k' ψ_nk'(r) ∫ kernel(r - r') ψ_nk'^*(r') ψ(r') dr'
+# where phase = e^{-2πi ΔG⋅r} corrects for ΔG.
+function add_exchange_kp!(Vψk_real, basis, ψk_real, ψkp_real, occ_kp, kweight_kp,
+                          kernel_q, phase)
+    x_real    = similar(ψk_real)
+    x_fourier = similar(ψk_real)
+    for (occ_nkp, ψnkp_real) in zip(occ_kp, ψkp_real)
+        x_real .= conj.(ψnkp_real) .* ψk_real .* phase
+        # TODO Some symmetrisation of x_real might be needed here ...
+
+        # Compute integral by Poisson solve, Vx_real overwrites x_real
+        fft!(x_fourier, basis, x_real)
+        x_fourier .*= kernel_q
+        Vx_real = ifft!(x_real, basis, x_fourier)
+
+        # Exact exchange is quadratic in occupations but linear in spin,
+        # hence we need to undo the fact that in DFTK for non-spin-polarized calcuations
+        # orbitals are considered as spin orbitals and thus occupations run from 0 to 2
+        # We do this by dividing by the filled_occupation.
+        fac_nk = occ_nkp * kweight_kp / filled_occupation(basis.model)
+
+        # Real-space multiply and accumulate
+        Vψk_real .-= fac_nk .* ψnkp_real .* Vx_real .* conj.(phase)
+    end
+    Vψk_real
 end
 
 # Optimize RFOs by combining terms that can be combined

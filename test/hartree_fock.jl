@@ -55,7 +55,7 @@
     # TODO: This test is very brittle. I think QE converged to the wrong SCF minimum
 end
 
-@testitem "Hartree-Fock k-point consistency" tags=[:exx, :dont_test_mpi] setup=[TestCases] begin
+@testitem "Hartree-Fock k-point consistency" tags=[:exx] setup=[TestCases] begin
     using DFTK
     using .TestCases: silicon
 
@@ -86,7 +86,7 @@ end
 end
 
 @testitem "Hartree-Fock collinear spin without magnetisation (k-points)" #=
-        =# tags=[:exx, :dont_test_mpi] setup=[TestCases] begin
+        =# tags=[:exx] setup=[TestCases] begin
     using DFTK
     using LinearAlgebra
     using .TestCases: silicon
@@ -136,7 +136,7 @@ end
 end
 
 @testitem "AFM H chain Hartree-Fock k-point consistency" #=
-        =# tags=[:exx, :dont_test_mpi] begin
+        =# tags=[:exx] begin
     using DFTK
     using LinearAlgebra
     using PseudoPotentialData
@@ -184,7 +184,7 @@ end
     @test scfres.energies.total * prod(kgrid) ≈ scfres_supercell.energies.total atol=1e-6
 end
 
-@testitem "LiH Hartree-Fock energy" tags=[:exx,:slow] setup=[RunSCF] begin
+@testitem "LiH Hartree-Fock energy" tags=[:exx, :slow, :dont_test_mpi] setup=[RunSCF] begin
     using DFTK
     using LinearAlgebra
     using PseudoPotentialData

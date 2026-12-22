@@ -188,8 +188,13 @@ end
 Find the equivalent index of the coordinate `kcoord` ∈ ℝ³ in the list of `basis.kpoints`
 (of spin `spin`), whose coordinates are assumed to lie in [-½, ½)³.
 `ΔG` is the vector of ℤ³ such that `basis.kpoints[index].coordinate = kcoord + ΔG`.
+Instead of a `basis` an explicit list of `kpoints` may be passed.
 """
-function find_equivalent_kpt(basis::PlaneWaveBasis{T}, kcoord, spin; tol=sqrt(eps(T))) where {T}
+function find_equivalent_kpt(basis::PlaneWaveBasis, kcoord, spin; kwargs...)
+    find_equivalent_kpt(basis.kpoints, kcoord, spin; kwargs...)
+end
+function find_equivalent_kpt(kpoints::AbstractVector{<:Kpoint{T}}, kcoord, spin;
+                             tol=sqrt(eps(T))) where {T}
     kcoord_red = normalize_kpoint_coordinate(kcoord .+ eps(T))
 
     ΔG = kcoord_red - kcoord
@@ -197,10 +202,10 @@ function find_equivalent_kpt(basis::PlaneWaveBasis{T}, kcoord, spin; tol=sqrt(ep
     @assert all(is_approx_integer.(ΔG; atol=SYMMETRY_TOLERANCE))
     ΔG = round.(Int, ΔG)
 
-    indices_σ = krange_spin(basis, spin)
-    kcoords_σ = getfield.(basis.kpoints[indices_σ], :coordinate)
     # Unique by construction.
-    index::Int = findfirst(isapprox(kcoord_red; atol=tol), kcoords_σ) + (indices_σ[1] - 1)
+    index::Int = findfirst(kpoints) do kpt
+        kpt.spin == spin && isapprox(kpt.coordinate, kcoord_red; atol=tol)
+    end
 
     return (; index, ΔG)
 end

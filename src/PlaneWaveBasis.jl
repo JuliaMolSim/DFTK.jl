@@ -708,6 +708,14 @@ function breaks_time_reversal_symmetry(basis::PlaneWaveBasis)
     breaks_time_reversal_symmetry(basis.model) || breaks_time_reversal_symmetry(basis.kgrid)
 end
 
+# Build the k-points of all MPI ranks, in the global order of basis.krange_allprocs.
+# Without MPI these are just the k-points of the basis.
+function build_kpoints_global(basis::PlaneWaveBasis)
+    mpi_nprocs(basis.comm_kpts) == 1 && return basis.kpoints
+    build_kpoints(basis.model, basis.fft_size, basis.kcoords_global, basis.Ecut;
+                  basis.variational, basis.architecture)
+end
+
 """
 Momentum transfers q = k - k' (reduced coordinates) of the Monkhorst-Pack grid of `basis`.
 For any shift of the k-point grid these form the unshifted grid of the same size.
