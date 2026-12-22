@@ -13,7 +13,7 @@
                         kinetic_functional=:gga_k_tfvw,
                         functionals=Xc([:lda_x, :lda_c_pz]; use_nlcc=false))
     basis = PlaneWaveBasis(model; Ecut=15, fft_size=(24, 24, 24), kgrid=(1, 1, 1))
-    ρ = fill(3 / model.unit_cell_volume, basis.fft_size..., 1)
+    ρ = guess_density(basis, UniformDensity())
     result = direct_minimization(basis; ρ, tol=1e-7, maxiter=500, show_trace=false)
 
     @test result.converged

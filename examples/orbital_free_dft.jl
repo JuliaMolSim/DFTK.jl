@@ -25,7 +25,8 @@ model = model_OFDFT(system; kinetic_functional=:gga_k_tfvw, functionals=LDA(),
 basis = PlaneWaveBasis(model; Ecut=15, kgrid=(1, 1, 1))
 
 ## Minimise the energy over the density, starting from a uniform density guess
-result = direct_minimization(basis; maxiter=500)
+ρ = guess_density(basis, UniformDensity())
+result = direct_minimization(basis; ρ, maxiter=500)
 
 #-
 

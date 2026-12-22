@@ -362,8 +362,8 @@ end
 
 function is_orbital_free(model::Model)
     all(model.term_types) do term
-        term isa Union{KineticDensityFunctional, AtomicLocal, Ewald,
-                       PspCorrection, Hartree, Xc}
+        term isa Union{KineticDensityFunctional,AtomicLocal,Ewald,
+                       PspCorrection,Hartree,Xc}
     end
 end
 is_orbital_free(basis::PlaneWaveBasis) = is_orbital_free(basis.model)

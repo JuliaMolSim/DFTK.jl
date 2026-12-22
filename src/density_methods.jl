@@ -26,11 +26,7 @@ end
 
 function guess_density(basis::PlaneWaveBasis, magnetic_moments=[];
                        n_electrons=basis.model.n_electrons)
-    if is_orbital_free(basis)
-        guess_density(basis, UniformDensity(); n_electrons)
-    else
-        guess_density(basis, ValenceDensityAuto(), magnetic_moments; n_electrons)
-    end
+    guess_density(basis, ValenceDensityAuto(), magnetic_moments; n_electrons)
 end
 function guess_density(basis::PlaneWaveBasis, system::AbstractSystem;
                        n_electrons=basis.model.n_electrons)
@@ -45,7 +41,7 @@ function guess_density(basis::PlaneWaveBasis, system::AbstractSystem;
     # TODO: assuming here that the model and system atoms are identical. Cannot check this
     # TODO: because we parse the system separately from the parsing done by the Model
     # TODO: constructor, so the pseudopotentials (if present) are not identical in memory
-    atomic_density(basis, ValenceDensityAuto(), parsed_system.magnetic_moments, n_electrons)
+    guess_density(basis, ValenceDensityAuto(), parsed_system.magnetic_moments, n_electrons)
 end
 
 @doc raw"""
