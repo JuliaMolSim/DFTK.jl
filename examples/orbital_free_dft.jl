@@ -22,10 +22,10 @@ pseudopotentials = Dict(:Al => joinpath(@__DIR__, "al.blps.lda.upf"))
 ## exchange-correlation
 model = model_OFDFT(system; kinetic_functional=:gga_k_tfvw, functionals=LDA(),
                     pseudopotentials)
-basis = PlaneWaveBasis(model; Ecut=15, fft_size=(32, 32, 32), kgrid=(1, 1, 1))
+basis = PlaneWaveBasis(model; Ecut=15, kgrid=(1, 1, 1))
 
 ## Minimise the energy over the density, starting from a uniform density guess
-result = direct_minimization(basis; tol=1e-7, maxiter=500)
+result = direct_minimization(basis; maxiter=500)
 
 #-
 
