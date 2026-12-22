@@ -41,8 +41,7 @@ PAGES = [
     ],
     "Response and properties" => [
         "examples/elastic_constants.jl",
-        "examples/polarizability.jl",
-        "examples/forwarddiff.jl",
+        "examples/electric_field_response.jl",
         "examples/phonons.jl",
     ],
     "Ecosystem integration" => [

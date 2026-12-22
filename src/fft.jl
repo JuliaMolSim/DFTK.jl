@@ -104,8 +104,7 @@ function ifft!(f_real::AbstractArray3, fft_grid::FFTGrid,
     fill!(f_real, 0)
     @inbounds f_real[Gvec_mapping] = f_fourier
 
-    # Perform iFFT, equivalent to mul!(f_real, fft_grid.ipBFFT, f_real)
-    f_real = fft_grid.ipBFFT * f_real
+    mul!(f_real, fft_grid.ipBFFT, f_real)  # perform iFFT
     normalize && (f_real .*= fft_grid.ifft_normalization)
     f_real
 end
@@ -126,8 +125,10 @@ function ifft(fft_grid::FFTGrid, f_fourier::AbstractArray)
     end
     f_real
 end
-function ifft(fft_grid::FFTGrid, Gvec_mapping::AbstractVector{Int}, f_fourier::AbstractVector; kwargs...)
-    ifft!(similar(f_fourier, fft_grid.fft_size...), fft_grid, Gvec_mapping, f_fourier; kwargs...)
+function ifft(fft_grid::FFTGrid{T}, Gvec_mapping::AbstractVector{Int},
+              f_fourier::AbstractVector{U}; kwargs...) where {T, U}
+    f_real = similar(f_fourier, complex(promote_type(T, U)), fft_grid.fft_size...)
+    ifft!(f_real, fft_grid, Gvec_mapping, f_fourier; kwargs...)
 end
 """
 Perform a real valued iFFT; see [`ifft`](@ref). Note that this function
@@ -150,9 +151,7 @@ function fft!(f_fourier::AbstractArray3, fft_grid::FFTGrid, f_real::AbstractArra
 end
 function fft!(f_fourier::AbstractVector, fft_grid::FFTGrid,
               Gvec_mapping::AbstractVector{Int}, f_real::AbstractArray3; normalize=true)
-
-    # Perform FFT, equivalent to mul!(f_real, fft_grid.ipFFT, f_real)
-    f_real = fft_grid.ipFFT * f_real
+    mul!(f_real, fft_grid.ipFFT, f_real)  # perform FFT
 
     # Truncate
     map!(i -> f_real[i], f_fourier, Gvec_mapping)
@@ -178,8 +177,13 @@ end
 
 
 # TODO optimize this
-function fft(fft_grid::FFTGrid, Gvec_mapping::AbstractVector{Int}, f_real::AbstractArray3; kwargs...)
-    fft!(similar(f_real, length(Gvec_mapping)), fft_grid, Gvec_mapping, copy(f_real); kwargs...)
+function fft(fft_grid::FFTGrid{T}, Gvec_mapping::AbstractVector{Int},
+             f_real::AbstractArray3{U}; kwargs...) where {T, U}
+    # fft! transforms f_real in place, so it gets a complex copy of the element type of f_fourier
+    f_fourier = similar(f_real, complex(promote_type(T, U)), length(Gvec_mapping))
+    f_real_complex = similar(f_real, eltype(f_fourier))
+    f_real_complex .= f_real
+    fft!(f_fourier, fft_grid, Gvec_mapping, f_real_complex; kwargs...)
 end
 
 # returns matrix representations of the ifft and fft matrices. For debug purposes.

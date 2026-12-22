@@ -4,6 +4,5 @@ struct DummyInplace{opFFT}
     fft::opFFT
 end
 
-import Base: *, length
-Base.:*(p::DummyInplace, X) = copy!(X, p.fft * X)
-length(p::DummyInplace) = length(p.fft)
+LinearAlgebra.mul!(Y, p::DummyInplace, X) = copyto!(Y, p.fft * X)
+Base.length(p::DummyInplace) = length(p.fft)

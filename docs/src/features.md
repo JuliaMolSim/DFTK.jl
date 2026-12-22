@@ -41,8 +41,7 @@ on unary compounds and oxides across the periodic table.
 - **Density-functional perturbation theory** (DFPT)
 - Integration of DFPT with **algorithmic differentiation**
   **([AD-DFPT](https://doi.org/10.1038/s41524-025-01880-3))**,
-  e.g. [Elastic constants](@ref),
-  [Polarizability using automatic differentiation](@ref)
+  e.g. [Elastic constants](@ref) and [Electric field response](@ref).
 - [Phonon computations](@ref) *(preliminary implementation)*
 
 ## Unique features
