@@ -11,12 +11,14 @@
 using DFTK
 using AtomsBuilder
 using Plots
+using PseudoPotentialData
 
 ## Bulk aluminium (cubic conventional fcc cell)
 system = bulk(:Al; cubic=true)
 
-## Local BLPS pseudopotential designed for orbital-free DFT
-pseudopotentials = Dict(:Al => joinpath(@__DIR__, "al.blps.lda.upf"))
+## Local BLPS pseudopotential designed for orbital-free DFT computations
+## (no non-local projectors).
+pseudopotentials = PseudoFamily("blps.nc.nr.lda.v1_0.canonical.psp8")
 
 ## Thomas-Fermi + von Weizsäcker kinetic energy functional and LDA
 ## exchange-correlation
