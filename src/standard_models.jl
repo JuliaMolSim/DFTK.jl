@@ -61,6 +61,47 @@ end
 
 
 """
+Build an orbital-free DFT model.
+
+`kinetic_functional` specifies the kinetic energy functional as a
+[functional symbol from libxc](https://libxc.gitlab.io/functionals/)(e.g. `:gga_k_tfvw`),
+a `KineticDensityFunctional` or an object subtyping `DftFunctionals.Functional`.
+The keyword `functionals` specifies XC, as in [`model_DFT`](@ref).
+
+# Examples
+```julia-repl
+julia> model_OFDFT(system; functionals=PBE(), kinetic_functional=:gga_k_tfvw,
+                   pseudopotentials=PseudoFamily("dojo.nc.sr.lda.v0_4_1.standard.upf"))
+
+```
+builds [`PBE`](@ref) model with the von Weizsäcker kinetic energy functional for
+a passed system.
+"""
+function model_OFDFT(lattice::AbstractMatrix, atoms::Vector{<:Element},
+                     positions::Vector{<:AbstractVector};
+                     kinetic_functional, functionals, kwargs...)
+    @assert !(:terms in keys(kwargs))
+   
+    kfun = (kinetic_functional isa KineticDensityFunctional ? kinetic_functional
+            : KineticDensityFunctional(kinetic_functional))
+    (; model_name, dftterms) = _parse_functionals([functionals])
+    terms = [kfun,
+             AtomicLocal(),
+             Ewald(),
+             PspCorrection(),
+             Hartree(),
+             dftterms...]
+    Model(lattice, atoms, positions; model_name="$(kfun.functional)+$model_name", terms, kwargs...)
+end
+function model_OFDFT(system::AbstractSystem; pseudopotentials, kwargs...)
+    # Note: We are deliberately enforcing the user to specify pseudopotentials here.
+    # See the implementation of model_atomic for a rationale why
+    parsed = parse_system(system, pseudopotentials)
+    model_OFDFT(parsed.lattice, parsed.atoms, parsed.positions;
+                parsed.magnetic_moments, kwargs...)
+end
+
+"""
 Build a DFT model from the specified atoms with the specified XC functionals.
 
 The `functionals` keyword argument takes either an [`Xc`](@ref) object,
@@ -318,3 +359,11 @@ function parse_hybrid_parameters_(; exx_sr=nothing, exx_lr=nothing,
               "not yet implemented.")
     end
 end
+
+function is_orbital_free(model::Model)
+    all(model.term_types) do term
+        term isa Union{KineticDensityFunctional,AtomicLocal,Ewald,
+                       PspCorrection,Hartree,Xc}
+    end
+end
+is_orbital_free(basis::PlaneWaveBasis) = is_orbital_free(basis.model)

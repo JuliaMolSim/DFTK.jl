@@ -77,7 +77,7 @@ Does not support:
 - GIPAW reconstruction data
 """
 function PspUpf(path::AbstractString; identifier=path, rcut=nothing)
-    PspUpf(load_psp_file(path); identifier=identifier, rcut=rcut)
+    PspUpf(load_psp_file(path); identifier, rcut)
 end
 
 """
@@ -86,9 +86,7 @@ end
 Construct a Unified Pseudopotential Format pseudopotential from a parsed psp8 file.
 Internally, the pseudo is first converted to a `UpfFile` using `PseudoPotentialIO`.
 """
-function PspUpf(pseudo::Psp8File; identifier, rcut=nothing)
-    PspUpf(UpfFile(pseudo); identifier=identifier, rcut=rcut)
-end
+PspUpf(pseudo::Psp8File; identifier, rcut=nothing) = PspUpf(UpfFile(pseudo); identifier, rcut)
 
 """
     PspUpf(pseudo::UpfFile; identifier)
