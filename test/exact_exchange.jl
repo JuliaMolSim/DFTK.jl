@@ -81,3 +81,35 @@ end
         @test prod(kgrid) * E ≈ E_supercell rtol=1e-9
     end
 end
+
+@testitem "Exact exchange with symmetry-reduced k-points" tags=[:exx] setup=[TestCases] begin
+    using DFTK
+    using .TestCases: silicon
+
+    # Running Hartree-Fock from the default (random) orbitals can break physical symmetries
+    # if we only have the irreducible k-point grid. This is handled by symmetrize_occupied
+    # in the code. The full-grid reference starts from PBE to converge reliably.
+    Si = ElementPsp(silicon.atnum, load_psp(silicon.psp_upf))
+    model_pbe = model_DFT(silicon.lattice, [Si, Si], silicon.positions; functionals=PBE())
+    model_hf  = model_HF(silicon.lattice, [Si, Si], silicon.positions;
+                         exx_kernel=ProbeCharge(BareCoulomb()),
+                         temperature=1e-3, smearing=DFTK.Smearing.Gaussian())
+    Ecut  = 5
+    kgrid = [2, 2, 2]
+    scf_kwargs = (; is_converged=ScfConvergenceDensity(1e-8), callback=identity,
+                  solver=DFTK.scf_damping_solver(), damping=0.4)
+
+    basis_irred = PlaneWaveBasis(model_hf; Ecut, kgrid)
+    @test basis_irred.n_irreducible_kpoints < prod(kgrid)
+    scfres_irred = self_consistent_field(basis_irred; scf_kwargs...)
+
+    use_symmetries_for_kpoint_reduction = false
+    basis_pbe  = PlaneWaveBasis(model_pbe; Ecut, kgrid, use_symmetries_for_kpoint_reduction)
+    basis_full = PlaneWaveBasis(model_hf;  Ecut, kgrid, use_symmetries_for_kpoint_reduction)
+    scfres_pbe  = self_consistent_field(basis_pbe; tol=1e-8, callback=identity)
+    scfres_full = self_consistent_field(basis_full; scfres_pbe.ρ, scfres_pbe.ψ,
+                                        scfres_pbe.eigenvalues, scfres_pbe.occupation,
+                                        scf_kwargs...)
+    @test maximum(abs, scfres_irred.ρ - scfres_full.ρ) < 1e-7
+    @test scfres_irred.energies.total ≈ scfres_full.energies.total atol=1e-10
+end

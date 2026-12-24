@@ -69,7 +69,7 @@ end
     model = model_HF(silicon.lattice, [Si, Si], silicon.positions;
                      exx_kernel=ProbeCharge(BareCoulomb()),
                      temperature=1e-3, smearing=DFTK.Smearing.Gaussian())
-    basis = PlaneWaveBasis(model; Ecut, kgrid, use_symmetries_for_kpoint_reduction=false)
+    basis = PlaneWaveBasis(model; Ecut, kgrid)
 
     # 1. Unit cell calculation
     scfres = self_consistent_field(basis; is_converged=ScfConvergenceEnergy(1e-10), 
@@ -157,8 +157,8 @@ end
                           functionals=PBE())
     model_hf  = model_HF(system; pseudopotentials, magnetic_moments, temperature=0.01,
                          exx_kernel=ProbeCharge(BareCoulomb()))
-    basis_pbe = PlaneWaveBasis(model_pbe; Ecut, kgrid, use_symmetries_for_kpoint_reduction=false)
-    basis_hf  = PlaneWaveBasis(model_hf;  Ecut, kgrid, use_symmetries_for_kpoint_reduction=false)
+    basis_pbe = PlaneWaveBasis(model_pbe; Ecut, kgrid)
+    basis_hf  = PlaneWaveBasis(model_hf;  Ecut, kgrid)
 
     # Start Hartree-Fock from a converged PBE state, such that the unit cell and the
     # supercell calculation converge to the same antiferromagnetic solution.
