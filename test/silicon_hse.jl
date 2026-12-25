@@ -47,5 +47,5 @@
                         scfres_pbe.ψ, scfres_pbe.ρ,
                         scfres_pbe.eigenvalues, scfres_pbe.occupation, exxalg=VanillaExx(),
                         # TODO: Anderson right does not yet work well for Hartree-Fock
-                        damping=0.3, solver=DFTK.scf_damping_solver())
+                        damping=0.3, solver=ScfDampingSolver())
 end

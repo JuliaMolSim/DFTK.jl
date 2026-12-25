@@ -50,7 +50,7 @@
                         scfres_pbe.ψ, scfres_pbe.ρ,
                         scfres_pbe.eigenvalues, scfres_pbe.occupation, exxalg=VanillaExx(),
                         # TODO: Anderson right does not yet work well for Hartree-Fock
-                        damping=0.3, solver=DFTK.scf_damping_solver())
+                        damping=0.3, solver=ScfDampingSolver())
 
     # TODO: This test is very brittle. I think QE converged to the wrong SCF minimum
 end
@@ -73,12 +73,12 @@ end
 
     # 1. Unit cell calculation
     scfres = self_consistent_field(basis; is_converged=ScfConvergenceEnergy(1e-10), 
-                                   exxalg=AceExx(), solver=DFTK.scf_damping_solver(), damping=0.4)
+                                   exxalg=AceExx(), solver=ScfDampingSolver(), damping=0.4)
 
     # 2. Supercell calculation
     basis_supercell = cell_to_supercell(basis)
     scfres_supercell = self_consistent_field(basis_supercell; is_converged=ScfConvergenceEnergy(1e-10),
-                                             exxalg=AceExx(), solver=DFTK.scf_damping_solver(), 
+                                             exxalg=AceExx(), solver=ScfDampingSolver(), 
                                              damping=0.4)
 
     # Energy per unit cell should be the same
@@ -168,7 +168,7 @@ end
 
         self_consistent_field(basis_hf; scfres_pbe.ρ, scfres_pbe.ψ, scfres_pbe.eigenvalues,
                               scfres_pbe.occupation, is_converged=ScfConvergenceEnergy(1e-10),
-                              exxalg=AceExx(), solver=DFTK.scf_damping_solver(), damping=0.4)
+                              exxalg=AceExx(), solver=ScfDampingSolver(), damping=0.4)
     end
 
     # 1. Unit cell calculation
@@ -220,7 +220,7 @@ end
                                scf_ene_tol=1e-10, test_tol=1e-4, n_ignored=0,
                                exxalg=AceExx(sketch_with_extra_orbitals=false),
                                # TODO: Anderson right does not yet work well for Hartree-Fock
-                               damping=0.4, solver=DFTK.scf_damping_solver())
+                               damping=0.4, solver=ScfDampingSolver())
 end
 
 @testitem "AFM H chain Hartree-Fock energy" tags=[:exx, :dont_test_mpi] setup=[RunSCF] begin
@@ -266,5 +266,5 @@ end
                                scfres_pbe.occupation,
                                exxalg=AceExx(sketch_with_extra_orbitals=false),
                                # TODO: Anderson right does not yet work well for Hartree-Fock
-                               damping=0.4, solver=DFTK.scf_damping_solver())
+                               damping=0.4, solver=ScfDampingSolver())
 end

@@ -97,7 +97,7 @@ end
     Ecut  = 5
     kgrid = [2, 2, 2]
     scf_kwargs = (; is_converged=ScfConvergenceDensity(1e-8), callback=identity,
-                  solver=DFTK.scf_damping_solver(), damping=0.4)
+                  solver=ScfDampingSolver(), damping=0.4)
 
     basis_irred = PlaneWaveBasis(model_hf; Ecut, kgrid)
     @test basis_irred.n_irreducible_kpoints < prod(kgrid)

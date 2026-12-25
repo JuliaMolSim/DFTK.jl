@@ -88,7 +88,8 @@ end
             data = mpi_bcast(data, basis.comm_kpts; root=rank - 1)
 
             ik_global = reduce(vcat, basis.krange_allprocs[rank])
-            ψ_occ_global[ik_global]   = to_device.(Ref(basis.architecture), data.ψ)
+            ψ_occ_global[ik_global]   = is_root ? ψ_occ :  # own data is already on device
+                                        to_device.(Ref(basis.architecture), data.ψ)
             occ_occ_global[ik_global] = data.occupation
         end
         ψ_occ, occ_occ = ψ_occ_global, occ_occ_global
@@ -113,12 +114,10 @@ end
                             basis.variational, basis.architecture)
     kweights = fill(one(T) / length(kcoords_full), length(kpoints))
 
-    # apply_symop uses scalar indexing, so it is done on the CPU
-    # TODO: Avoid that or at least merge with symmetrize_occupied
     unfolded = map(kpoints) do kpt
         ik, symop = unfold_mapping(occupied.kpoints, basis.symmetries, kpt)
-        ψSk = apply_symop(symop, basis, occupied.kpoints[ik], kpt, to_cpu(occupied.ψ[ik]))
-        (; ψ=to_device(basis.architecture, ψSk), occupation=occupied.occupation[ik])
+        ψSk = apply_symop(symop, basis, occupied.kpoints[ik], kpt, occupied.ψ[ik])
+        (; ψ=ψSk, occupation=occupied.occupation[ik])
     end
     (; kpoints, kweights, ψ=getfield.(unfolded, :ψ), occupation=getfield.(unfolded, :occupation))
 end
@@ -130,12 +129,8 @@ end
                                      occupation_threshold, tol_symmetry=SYMMETRY_TOLERANCE)
     basis.n_irreducible_kpoints == length(basis.kgrid) && return occupied  # nothing to do
 
-    # apply_symop uses scalar indexing, so it is done on the CPU
-    # TODO: Avoid that or at least merge with unfold_occupied
     symmetrized = map(occupied.kpoints, occupied.ψ, occupied.occupation) do kpt, ψk, occk
-        (; ψ, occupation) = symmetrize_occupied(basis, kpt, to_cpu(ψk), occk;
-                                                occupation_threshold, tol_symmetry)
-        (; ψ=to_device(basis.architecture, ψ), occupation)
+        symmetrize_occupied(basis, kpt, ψk, occk; occupation_threshold, tol_symmetry)
     end
     (; occupied.kpoints, occupied.kweights, ψ=getfield.(symmetrized, :ψ),
        occupation=getfield.(symmetrized, :occupation))
@@ -158,23 +153,24 @@ function symmetrize_occupied(basis::PlaneWaveBasis{T}, kpt, ψk, occk;
     # Since ψk is symmetric up to a small asymmetry s, the dominant eigenspace of γ̄_k
     # is well separated (occupations f_n versus O(f_n s²)). We find it by a subspace
     # iteration starting from ψk, where each step squares the remaining asymmetry.
-    D = Diagonal(occk) / length(symops_k)
-    function apply_γ̄(X)  # γ̄_k X = 1/|G_k| ∑_g (U_g ψk) D (U_g ψk)' X
+    weights = to_device(basis.architecture, occk / length(symops_k))
+    function apply_γ̄(X)  # γ̄_k X = 1/|G_k| ∑_g (U_g ψk) Diagonal(occk) (U_g ψk)' X
         sum(symops_k) do symop
             Φ = apply_symop(symop, basis, kpt, kpt, ψk)
-            Φ * (D * (Φ' * X))
+            Φ * (weights .* (Φ' * X))
         end
     end
     X = ψk
     for _ = 1:n_iter
-        X = Matrix(qr(apply_γ̄(X)).Q)
+        X = ortho_qr(apply_γ̄(X))
     end
-    occupation, V = eigen(Hermitian(X' * apply_γ̄(X)))
+    # The small matrix is diagonalised on the CPU, where the occupations are kept.
+    occupation, V = eigen(Hermitian(to_cpu(X' * apply_γ̄(X))))
 
     # Natural orbitals below the threshold are dropped like unoccupied orbitals. The floor
     # removes the numerically zero occupations, e.g. if no threshold is given (zero).
     keep = occupation .> max(occupation_threshold, 100eps(T))
-    (; ψ=X * V[:, keep], occupation=occupation[keep])
+    (; ψ=X * to_device(basis.architecture, V[:, keep]), occupation=occupation[keep])
 end
 
 """
