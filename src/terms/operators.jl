@@ -186,8 +186,8 @@ struct ExchangeOperator{T <: Real,Tkernel,Tq,Tgamma} <: RealFourierOperator
     kpoint::Kpoint{T}
     interaction_kernels::Tkernel  # Vector{Array{T,3}}: kernel on the FFT cube, one per q
     q_points::Tq                  # Vector{Vec3{T}}: momentum transfers (reduced coords)
-    γ_red::Tgamma    # Representation of the density matrix: # Occupied orbitals of the full
-    #                # reducible k-point grid # (i.e. not using symmetry and incl. other MPI ranks),
+    γ_red::Tgamma    # Representation of the density matrix: occupied orbitals of the full
+    #                # reducible k-point grid (i.e. not using symmetry and incl. other MPI ranks),
     #                # result of _gather_reducible_density_matrix
 end
 function apply!(Hψ, op::ExchangeOperator, ψ)

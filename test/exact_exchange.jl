@@ -87,7 +87,7 @@ end
     using .TestCases: silicon
 
     # Running Hartree-Fock from the default (random) orbitals can break physical symmetries
-    # if we only have the irreducible k-point grid. This is handled by symmetrize_occupied
+    # if we only have the irreducible k-point grid. This is handled by symmetrize_density_matrix
     # in the code. The full-grid reference starts from PBE to converge reliably.
     Si = ElementPsp(silicon.atnum, load_psp(silicon.psp_upf))
     model_pbe = model_DFT(silicon.lattice, [Si, Si], silicon.positions; functionals=PBE())

@@ -356,8 +356,9 @@ end
 """
 Symmetrise the density matrix γ_k = ∑_n f_n |ψ_nk⟩⟨ψ_nk| (with f_n > 0) at the k-point kpt
 over its little group G_k = {g : S_g k = k + G}, i.e. γ_k ← γbar_k = 1/|G_k| ∑_g U_g γ_k U_g*.
-Returns approximate natural orbitals and occupations of γbar_k, which may increase or decrease
-the number of orbitals returned. This function only does *approximate* symmetrisation, i.e.
+Returns approximate natural orbitals and occupations of γbar_k. The number of orbitals
+returned is at most the number passed (natural orbitals with negligible occupation are dropped).
+This function only does *approximate* symmetrisation, i.e.
 it assumes that ``∑_n f_n |ψ_nk⟩⟨ψ_nk|`` is already almost commuting with the symmetry operations.
 """
 function symmetrize_density_matrix(basis::PlaneWaveBasis{T}, kpt, ψk, occk; n_iter=2,
@@ -381,23 +382,27 @@ function symmetrize_density_matrix(basis::PlaneWaveBasis{T}, kpt, ψk, occk; n_i
     for _ = 1:n_iter
         X = ortho_qr(apply_γbar(X))
     end
-    occupation, V = eigen(Hermitian(X' * apply_γbar(X)))
+    occupation, V = eigen(Hermitian(to_cpu(X' * apply_γbar(X))))
 
     # Natural orbitals below the threshold are dropped like unoccupied orbitals. The floor
     # removes the numerically zero occupations, e.g. if no threshold is given (zero).
     keep = occupation .> max(occupation_threshold, 100eps(T))
-    (; ψ=X * V[:, keep], occupation=occupation[keep])
+    (; ψ=X * to_device(basis.architecture, V[:, keep]),
+       occupation=to_device(basis.architecture, occupation[keep]))
 end
 
 """
 Symmetrise the density matrix γ_k = ∑_n f_n |ψ_nk⟩⟨ψ_nk| (with f_n > 0) for all k.
 Returns approximate natural orbitals and occupations. Note, that this function only does
 *approximate* symmetrisation, i.e. it assumes that ``∑_n f_n |ψ_nk⟩⟨ψ_nk|`` is already almost
-commutes with the lattice symmetries. It is assumed (but not checked) that only the occupied
+commuting with the lattice symmetries. It is assumed (but not checked) that only the occupied
 orbitals are passed.
 """
 @timing function symmetrize_density_matrix(basis::PlaneWaveBasis, ψ, occupation; kwargs...)
-    if length(basis.symmetries) == 1
+    # Only needed for symmetry-reduced k-point grids, where the orbitals at the other k-points
+    # are obtained by BZ unfolding (see unfold_orbitals). On a full k-point grid no
+    # symmetrisation is needed and can be skipped.
+    if basis.n_irreducible_kpoints == length(basis.kgrid)
         return (; ψ, occupation)
     end
     symmetrized = map(basis.kpoints, ψ, occupation) do kpt, ψk, occk
@@ -554,18 +559,19 @@ function unfold_bz(scfres; skip_hamiltonian=false)
     if !(scfres.basis.comm_kpts == MPI.COMM_WORLD)
         error("Brillouin zone symmetry unfolding not supported with MPI yet")
     end
-    if basis_irred.n_irreducible_kpoints < mpi_nprocs(basis_irred.comm_kpts)
+    if scfres.basis.n_irreducible_kpoints < mpi_nprocs(scfres.basis.comm_kpts)
         # Note: if this routine is ever generalized for MPI,
         # need special care for potentially duplicated KP
         error("Brillouin zone symmetry unfolding not supported with duplicated k-points")
     end
     basis_unfolded = unfold_bz(scfres.basis)
-    unfolded = unfold_orbitals(basis, scfres.basis.kpoints, scfres.ψ, scfres.occupation)
+    unfolded = unfold_orbitals(scfres.basis, scfres.basis.kpoints, scfres.basis.kweights,
+                               scfres.ψ, scfres.occupation)
     (; kpoints, kweights, ψ, occupation, ik_irreds) = unfolded
     @assert length(kpoints) == length(basis_unfolded.kpoints)
-    @assert kweights == basis_unfolded.kweights
+    @assert kweights ≈ basis_unfolded.kweights
 
-    eigenvalues = [εk[ik] for ik in ik_irreds]
+    eigenvalues = [scfres.eigenvalues[ik] for ik in ik_irreds]
     if skip_hamiltonian
         energies, ham = nothing, nothing
     else
@@ -578,15 +584,18 @@ function unfold_bz(scfres; skip_hamiltonian=false)
     merge(scfres, new_scfres)
 end
 
-@timing function unfold_orbitals(basis::PlaneWaveBasis{T}, kpoints_irred, ψ, occupation) where {T}
+@timing function unfold_orbitals(basis::PlaneWaveBasis{T}, kpoints_irred, kweights_irred,
+                                 ψ, occupation) where {T}
     # For each k-point S k in the star of an irreducible k-point k, U ψ_k is a
     # valid choice of orbitals at S k (see apply_symop) with the same occupations.
-    @assert length(ψ) == length(occupation) == length(kpoints_irred)
-    if length(kpoints_irred) == length(basis.kgrid)
-        return (; kpoints=basis.kpoints, basis.kweights, ψ, occupation)  # nothing to do
+    @assert length(ψ) == length(occupation) == length(kpoints_irred) == length(kweights_irred)
+    if basis.n_irreducible_kpoints == length(basis.kgrid)  # nothing to do
+        return (; kpoints=kpoints_irred, kweights=kweights_irred, ψ, occupation,
+                  ik_irreds=collect(eachindex(kpoints_irred)))
     end
 
-    if length(kpoints_irred) != basis.n_irreducible_kpoints
+    # The k-points of all MPI ranks (incl. spin and duplicates) are needed.
+    if length(kpoints_irred) != basis.model.n_spin_components * length(basis.kcoords_global)
         error("Length of kpoints/ψ/occupation does not match number of irreducible kpoints. " *
               "Did you call gather_orbitals before calling this function ?")
     end
@@ -598,10 +607,10 @@ end
     kweights_full = fill(one(T) / length(kcoords_full), length(kpoints_full))
     @assert basis.model.n_spin_components * length(basis.kgrid) == length(kpoints_full)
 
-    unfolded = map(kpoints) do kpt
+    unfolded = map(kpoints_full) do kpt
         ik_irred, symop = unfold_mapping(kpoints_irred, basis.symmetries, kpt)
         ψSk = apply_symop(symop, basis, kpoints_irred[ik_irred], kpt, ψ[ik_irred])
-        (; ψk=ψSk, occk=occupation[ik], ik_irred)
+        (; ψk=ψSk, occk=occupation[ik_irred], ik_irred)
     end
     (; kpoints=kpoints_full, kweights=kweights_full,
        ψ=getfield.(unfolded, :ψk), occupation=getfield.(unfolded, :occk),

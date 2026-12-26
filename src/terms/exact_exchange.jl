@@ -34,7 +34,7 @@ function TermExactExchange(basis::PlaneWaveBasis{T}, scaling_factor, kernel) whe
     fac::T = scaling_factor
 
     # Exchange couples each k to k - q for all q. Every k - q is a k-point of the full
-    # Monkhorst-Pack grid (up to a G vector), see gather_occupied and unfold_occupied.
+    # Monkhorst-Pack grid (up to a G vector), see gather_orbitals and unfold_orbitals.
     q_points = build_qpoints(basis)
     interaction_kernels = eval_kernel_fourier(kernel, basis, q_points)
     if !all(kernel_fourier -> all(isfinite, kernel_fourier), interaction_kernels)
@@ -66,7 +66,7 @@ Plain vanilla Fock exchange implementation without any tricks.
 struct VanillaExx <: ExxAlgorithm end
 function exx_operator(::VanillaExx, basis::PlaneWaveBasis{T}, interaction_kernels, q_points,
                       ψ, occupation, occupation_threshold) where {T}
-    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold) 
+    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold)
     E = sum(1:length(basis.kpoints)) do ik
         basis.kweights[ik] * exx_energy_only(basis, ik, interaction_kernels, q_points, γ_red)
     end
@@ -83,7 +83,7 @@ end
         @warn "Exact exchange requires orbitals and occupation, return zero energy."
         return zero(T)
     end
-    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold) 
+    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold)
     E = sum(1:length(basis.kpoints)) do ik
         basis.kweights[ik] * exx_energy_only(basis, ik, term.interaction_kernels,
                                              term.q_points, γ_red)
@@ -185,7 +185,12 @@ function _gather_reducible_density_matrix(basis, ψ, occupation; n_iter=2,
 
     # With a symmetry-reduced k-point grid, k - q is in general not an irreducible k-point.
     # We therefore unfold the occupied orbitals to the full Monkhorst-Pack grid.
-    unfold_orbitals(basis, gathered.kpoints, gathered.ψ, gathered.occupation)
+    unfolded = unfold_orbitals(basis, gathered.kpoints, gathered.kweights, gathered.ψ,
+                               gathered.occupation)
+
+    # The exchange operator and energy loop over the occupations element by element,
+    # so put occupations on the CPU.
+    merge(unfolded, (; occupation=to_cpu.(unfolded.occupation)))
 end
 
 
@@ -212,7 +217,7 @@ function exx_operator(ace::AceExx, basis::PlaneWaveBasis{T}, interaction_kernels
                       ψ, occupation, occupation_threshold) where {T}
     mask_occ = occupied_empty_masks(occupation, occupation_threshold).mask_occ
     mask_sketch = ace.sketch_with_extra_orbitals ? [1:size(ψk, 2) for ψk in ψ] : mask_occ
-    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold) 
+    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold)
 
     E = zero(T)
     ops = []

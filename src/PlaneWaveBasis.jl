@@ -706,11 +706,11 @@ end
 
 """
 Gather all orbitals, occupations, kpoints and kweights from all MPI ranks. Notice, that in
-the case of less k-points than MPI ranks this function may re turn more k-points than the
-total number of k-points in `basis.kgrid`. In this case the kweight assinged to each of
-the duplicate kweights is the *full* kweight. Notice, that this differs from the behaviour
+the case of less k-points than MPI ranks this function may return more k-points than the
+total number of k-points in `basis.kgrid`. In this case the kweight assigned to each of
+the duplicate k-points is the *full* kweight. Notice, that this differs from the behaviour
 of `basis.kweights_global`, which splits the kweight over all duplicate kpoints. This
-implies that `sum(gather_orbitals( ... ).kweights` can be larger than `1`. This is done
+implies that `sum(gather_orbitals( ... ).kweights)` can be larger than `1`. This is done
 such that selecting a kpoint from the list using `find_equivalent_kpt` yields the correct
 full k-weight.
 """
@@ -720,7 +720,7 @@ full k-weight.
     end
 
     # Build the k-points of all MPI ranks, in the global order of basis.krange_allprocs.
-    kpoints = build_kpoints(basis.model, basis.fft_size, basis.kccords_global, basis.Ecut;
+    kpoints = build_kpoints(basis.model, basis.fft_size, basis.kcoords_global, basis.Ecut;
                             basis.variational, basis.architecture)
 
     # With more MPI ranks than k-points the basis duplicates some k-points and splits
@@ -733,29 +733,24 @@ full k-weight.
     end
     kweights = repeat(kweights, basis.model.n_spin_components)
 
-    if mpi_nprocs(basis.comm_kpts) == 1
-        return (; kpoints, kweights, ψ, occupation)
-    else
-        # Each rank in turn broadcasts its data, communication happens on the CPU
-        n_kpt_global = length(kpoints)
-        ψ_global   = Vector{eltype(ψ)}(undef, n_kpt_global)
-        occ_global = Vector{eltype(occupation)}(undef, n_kpt_global)
-        for rank = 1:mpi_nprocs(basis.comm_kpts)
-            is_root = MPI.Comm_rank(basis.comm_kpts) == rank - 1
-            data = is_root ? (; ψ=to_cpu.(ψ), occupation=to_cpu.(occupation)) : nothing
-            data = mpi_bcast(data, basis.comm_kpts; root=rank - 1)
+    # Each rank in turn broadcasts its data, communication happens on the CPU
+    n_kpt_global = length(kpoints)
+    ψ_global   = Vector{eltype(ψ)}(undef, n_kpt_global)
+    occ_global = Vector{eltype(occupation)}(undef, n_kpt_global)
+    for rank = 1:mpi_nprocs(basis.comm_kpts)
+        is_root = MPI.Comm_rank(basis.comm_kpts) == rank - 1
+        data = is_root ? (; ψ=to_cpu.(ψ), occupation=to_cpu.(occupation)) : nothing
+        data = mpi_bcast(data, basis.comm_kpts; root=rank - 1)
 
-            ik_global = reduce(vcat, basis.krange_allprocs[rank])
-            ψ_global[ik_global]   = is_root ? ψ :  # own data is already on device
-                                        to_device.(Ref(basis.architecture), data.ψ)
-            occ_global[ik_global] = to_device.(Ref(basis.architecture), data.occupation)
-        end
-
-        # TODO: Here one could implement an additional step to remove duplication, such that
-        #       in the end again the sum of the kweights is one and no orbitals are duplicate.
-        #
-        return (; kpoints, kweights, ψ=ψ_global, occupation=occ_global)
+        ik_global = reduce(vcat, basis.krange_allprocs[rank])
+        ψ_global[ik_global]   = is_root ? ψ :  # own data is already on device
+                                    to_device.(Ref(basis.architecture), data.ψ)
+        occ_global[ik_global] = to_device.(Ref(basis.architecture), data.occupation)
     end
+
+    # TODO: Here one could implement an additional step to remove duplication, such that
+    #       in the end again the sum of the kweights is one and no orbitals are duplicate.
+    (; kpoints, kweights, ψ=ψ_global, occupation=occ_global)
 end
 
 
