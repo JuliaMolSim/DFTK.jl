@@ -60,136 +60,17 @@ end
                  ψ, occupation, occupation_threshold)
 end
 
-# The exchange operator at k couples to the occupied orbitals at all k' = k - q,
-# which may live on other MPI ranks. We therefore collect the occupied orbitals
-# of all k-points on every rank. Collection happens in Fourier space (less memory)
-@timing function gather_occupied(basis::PlaneWaveBasis, ψ, occupation, mask_occ)
-    kpoints = build_kpoints_global(basis)
-    ψ_occ   = [ψk[:, mask] for (ψk, mask) in zip(ψ, mask_occ)]
-    occ_occ = [to_cpu(occk[mask]) for (occk, mask) in zip(occupation, mask_occ)]
-
-    # With more MPI ranks than k-points the basis duplicates some k-points and splits
-    # their weight (see PlaneWaveBasis). As k' always the first copy is used
-    # (see find_equivalent_kpt), which needs the full weight of the k-point.
-    kweights = map(basis.kcoords_global) do kcoord
-        sum(basis.kweights_global[basis.kcoords_global .== Ref(kcoord)])
-    end
-    kweights = repeat(kweights, basis.model.n_spin_components)
-
-    if mpi_nprocs(basis.comm_kpts) > 1
-        # Each rank in turn broadcasts its data, communication happens on the CPU
-        # TODO: For the GPU this is bad, we should avoid this
-        n_kpt_global = length(kpoints)
-        ψ_occ_global   = Vector{eltype(ψ_occ)}(undef, n_kpt_global)
-        occ_occ_global = Vector{eltype(occ_occ)}(undef, n_kpt_global)
-        for rank = 1:mpi_nprocs(basis.comm_kpts)
-            is_root = MPI.Comm_rank(basis.comm_kpts) == rank - 1
-            data = is_root ? (; ψ=to_cpu.(ψ_occ), occupation=occ_occ) : nothing
-            data = mpi_bcast(data, basis.comm_kpts; root=rank - 1)
-
-            ik_global = reduce(vcat, basis.krange_allprocs[rank])
-            ψ_occ_global[ik_global]   = is_root ? ψ_occ :  # own data is already on device
-                                        to_device.(Ref(basis.architecture), data.ψ)
-            occ_occ_global[ik_global] = data.occupation
-        end
-        ψ_occ, occ_occ = ψ_occ_global, occ_occ_global
-    end
-    (; kpoints, kweights, ψ=ψ_occ, occupation=occ_occ)
-end
-
-# With a symmetry-reduced k-point grid, k - q is in general not an irreducible k-point.
-# We therefore unfold the occupied orbitals (as returned by gather_occupied) to the full
-# Monkhorst-Pack grid: for each k-point S k in the star of an irreducible k-point k, U ψ_k
-# is a valid choice of orbitals at S k (see apply_symop) with the same occupations.
-# The exchange operator is then built only at the irreducible k-points, which is valid
-# since it only depends on the (symmetric) density matrix of the full Brillouin zone.
-# This requires the occupied space at each irreducible k-point to be symmetric under the
-# little group of k.
-@timing function unfold_occupied(basis::PlaneWaveBasis{T}, occupied) where {T}
-    basis.n_irreducible_kpoints == length(basis.kgrid) && return occupied  # nothing to do
-
-    kcoords_full = unfold_kcoords(basis.kcoords_global, basis.symmetries)
-    @assert length(kcoords_full) == length(basis.kgrid)
-    kpoints = build_kpoints(basis.model, basis.fft_size, kcoords_full, basis.Ecut;
-                            basis.variational, basis.architecture)
-    kweights = fill(one(T) / length(kcoords_full), length(kpoints))
-
-    unfolded = map(kpoints) do kpt
-        ik, symop = unfold_mapping(occupied.kpoints, basis.symmetries, kpt)
-        ψSk = apply_symop(symop, basis, occupied.kpoints[ik], kpt, occupied.ψ[ik])
-        (; ψ=ψSk, occupation=occupied.occupation[ik])
-    end
-    (; kpoints, kweights, ψ=getfield.(unfolded, :ψ), occupation=getfield.(unfolded, :occupation))
-end
-
-# Symmetrise the occupied space of all k-points in `occupied` (as returned by
-# gather_occupied) over their little groups, see below. Only needed (and done) for
-# symmetry-reduced k-point grids, where it prepares the orbitals for unfold_occupied.
-@timing function symmetrize_occupied(basis::PlaneWaveBasis, occupied;
-                                     occupation_threshold, tol_symmetry=SYMMETRY_TOLERANCE)
-    basis.n_irreducible_kpoints == length(basis.kgrid) && return occupied  # nothing to do
-
-    symmetrized = map(occupied.kpoints, occupied.ψ, occupied.occupation) do kpt, ψk, occk
-        symmetrize_occupied(basis, kpt, ψk, occk; occupation_threshold, tol_symmetry)
-    end
-    (; occupied.kpoints, occupied.kweights, ψ=getfield.(symmetrized, :ψ),
-       occupation=getfield.(symmetrized, :occupation))
-end
-
-# Symmetrise the occupied space γ_k = ∑_n f_n |ψ_nk⟩⟨ψ_nk| at the k-point kpt over its little
-# group G_k = {g : S_g k = k + G}, i.e. γ_k ← γ̄_k = 1/|G_k| ∑_g U_g γ_k U_g*, which is the
-# analogue of symmetrize_ρ for the density matrix. Returns approximate natural orbitals and
-# occupations of γ̄_k, keeping the number of orbitals of ψk.
-#
-# This is needed even for SCFs started from symmetric orbitals: the eigensolver breaks the
-# symmetry of ψ up to its (adaptive) tolerance, and the resulting EXX energy error is
-# linear in this asymmetry.
-function symmetrize_occupied(basis::PlaneWaveBasis{T}, kpt, ψk, occk;
-                             occupation_threshold, tol_symmetry=SYMMETRY_TOLERANCE,
-                             n_iter=2) where {T}
-    symops_k = little_group(basis.symmetries, kpt.coordinate; tol_symmetry)
-    (isempty(occk) || length(symops_k) == 1) && return (; ψ=ψk, occupation=occk)
-
-    # Since ψk is symmetric up to a small asymmetry s, the dominant eigenspace of γ̄_k
-    # is well separated (occupations f_n versus O(f_n s²)). We find it by a subspace
-    # iteration starting from ψk, where each step squares the remaining asymmetry.
-    weights = to_device(basis.architecture, occk / length(symops_k))
-    function apply_γ̄(X)  # γ̄_k X = 1/|G_k| ∑_g (U_g ψk) Diagonal(occk) (U_g ψk)' X
-        sum(symops_k) do symop
-            Φ = apply_symop(symop, basis, kpt, kpt, ψk)
-            Φ * (weights .* (Φ' * X))
-        end
-    end
-    X = ψk
-    for _ = 1:n_iter
-        X = ortho_qr(apply_γ̄(X))
-    end
-    # The small matrix is diagonalised on the CPU, where the occupations are kept.
-    occupation, V = eigen(Hermitian(to_cpu(X' * apply_γ̄(X))))
-
-    # Natural orbitals below the threshold are dropped like unoccupied orbitals. The floor
-    # removes the numerically zero occupations, e.g. if no threshold is given (zero).
-    keep = occupation .> max(occupation_threshold, 100eps(T))
-    (; ψ=X * to_device(basis.architecture, V[:, keep]), occupation=occupation[keep])
-end
-
 """
 Plain vanilla Fock exchange implementation without any tricks.
 """
 struct VanillaExx <: ExxAlgorithm end
 function exx_operator(::VanillaExx, basis::PlaneWaveBasis{T}, interaction_kernels, q_points,
                       ψ, occupation, occupation_threshold) where {T}
-    mask_occ = occupied_empty_masks(occupation, occupation_threshold).mask_occ
-    # With a symmetry-reduced k-point grid, k - q is not always an irreducible k-point, so
-    # we unfold the occupied space here. The exchange operator itself is only built on the
-    # irreducible k-points, see unfold_occupied for details.
-    occupied_irred = gather_occupied(basis, ψ, occupation, mask_occ)
-    occupied_irred = symmetrize_occupied(basis, occupied_irred; occupation_threshold)
-    occupied_red   = unfold_occupied(basis, occupied_irred)
+    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold) 
     E = sum(1:length(basis.kpoints)) do ik
-        basis.kweights[ik] * exx_energy_only(basis, ik, interaction_kernels, q_points, occupied_red)
+        basis.kweights[ik] * exx_energy_only(basis, ik, interaction_kernels, q_points, γ_red)
     end
-    ops = [ExchangeOperator(basis, kpt, interaction_kernels, q_points, occupied_red)
+    ops = [ExchangeOperator(basis, kpt, interaction_kernels, q_points, γ_red)
            for kpt in basis.kpoints]
     (; E=mpi_sum(E, basis.comm_kpts), ops)
 end
@@ -202,22 +83,22 @@ end
         @warn "Exact exchange requires orbitals and occupation, return zero energy."
         return zero(T)
     end
-
-    # Since the VanillaExx operator is lazy, we just take the energy function implemented
-    # over there.
-    exx_operator(VanillaExx(), basis, term.interaction_kernels, term.q_points,
-                 ψ, occupation, occupation_threshold).E
+    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold) 
+    E = sum(1:length(basis.kpoints)) do ik
+        basis.kweights[ik] * exx_energy_only(basis, ik, term.interaction_kernels,
+                                             term.q_points, γ_red)
+    end
+    mpi_sum(E, basis.comm_kpts)
 end
 
 # Naive algorithm for computing the exact exchange energy only.
-# `occupied_red` holds the occupied orbitals of the full k-point grid, see unfold_occupied.
 @timing function exx_energy_only(basis::PlaneWaveBasis{T}, ik, interaction_kernels, q_points,
-                                 occupied_red) where {T}
+                                 γ_red) where {T}
     # get occupied orbitals at k in real space
     kpt = basis.kpoints[ik]
-    ik_occ = find_equivalent_kpt(occupied_red.kpoints, kpt.coordinate, kpt.spin).index
-    occk = occupied_red.occupation[ik_occ]
-    ψk   = occupied_red.ψ[ik_occ]
+    ik_occ = find_equivalent_kpt(γ_red.kpoints, kpt.coordinate, kpt.spin).index
+    occk = γ_red.occupation[ik_occ]
+    ψk   = γ_red.ψ[ik_occ]
     ψk_real = similar(ψk, basis.fft_size..., size(ψk, 2))
     parallel_loop_over_range(axes(ψk, 2)) do n
         ifft!(@view(ψk_real[:, :, :, n]), basis, kpt, @view(ψk[:, n]))
@@ -233,16 +114,16 @@ end
     # kernel_q holds the Fourier components of the interaction kernel at G+q
     for (q, kernel_q) in zip(q_points, interaction_kernels)
         # k - q is equivalent to the k-point k' = k - q + ΔG
-        ikp, ΔG = find_equivalent_kpt(occupied_red.kpoints, kpt.coordinate - q, kpt.spin)
+        ikp, ΔG = find_equivalent_kpt(γ_red.kpoints, kpt.coordinate - q, kpt.spin)
         phase_shift = map(r -> cis2pi(-dot(ΔG, r)), r_vectors(basis))
 
         # FFT one k' at a time to save memory
-        occ_kp = occupied_red.occupation[ikp]
+        occ_kp = γ_red.occupation[ikp]
         if ikp == ik_occ
             ψkp_real = ψk_real  # e.g. at Γ only: avoid a second FFT
         else
-            kpt_kp = occupied_red.kpoints[ikp]
-            ψkp   = occupied_red.ψ[ikp]
+            kpt_kp = γ_red.kpoints[ikp]
+            ψkp   = γ_red.ψ[ikp]
             ψkp_real = similar(ψkp, basis.fft_size..., size(ψkp, 2))
             parallel_loop_over_range(axes(ψkp, 2)) do m
                 ifft!(@view(ψkp_real[:, :, :, m]), basis, kpt_kp, @view(ψkp[:, m]))
@@ -263,7 +144,7 @@ end
                 # We do this by dividing by the filled_occupation.
                 fac_mn = occk[n] * occ_kp[m] / filled_occupation(basis.model)
 
-                fac_mn *= occupied_red.kweights[ikp] # k'-weight
+                fac_mn *= γ_red.kweights[ikp] # k'-weight
                 fac_mn *= ((m != n && ik_occ == ikp) ? 2 : 1)  # factor 2 because we skipped m>n
 
                 Ek_n[n] -= 1/T(2) * fac_mn * real(dot(ρmn_fourier .* kernel_q, ρmn_fourier))
@@ -271,6 +152,40 @@ end
         end
     end
     sum(Ek_n)
+end
+
+"""
+Obtain an approximately symmetrised representation of the one-particle density matrix using
+a set of occupations and orbitals. The orbitals are gathered on each processor in Fourier
+space. The symmetrisation is approximate, i.e. will only reduce the impact of numerical noise.
+An iterative filtering approach is used. Increase `n_iter` if two is not enough.
+
+This function is highly specific to the exact_exchange.jl implementation right now.
+"""
+function _gather_reducible_density_matrix(basis, ψ, occupation; n_iter=2,
+                                          occupation_threshold, tol_symmetry=SYMMETRY_TOLERANCE)
+    mask_occ = occupied_empty_masks(occupation, occupation_threshold).mask_occ
+
+    # Symmetrise the density matrix represented by ψ and occupation. This is needed since
+    # the eigensolver breaks the symmetry of ψ up to its (adaptive) convergence tolerance
+    # and this corrects for such small asymmetries.
+    # The exchange operator is built only at the irreducible k-points, which is valid
+    # since it only depends on the (symmetric) density matrix of the full Brillouin zone.
+    # This requires the occupied space at each irreducible k-point to be symmetric under the
+    # little group of k.
+    ψ_occ   = [ψk[:, maskk] for (ψk,   maskk) in zip(ψ, mask_occ)]
+    occ_occ = [ occk[maskk] for (occk, maskk) in zip(occupation, mask_occ)]
+    symmetrized = symmetrize_density_matrix(basis, ψ_occ, occ_occ;
+                                            n_iter, occupation_threshold, tol_symmetry)
+
+    # The exchange operator at k couples to the occupied orbitals at all k' = k - q,
+    # which may live on other MPI ranks. We therefore collect the occupied orbitals
+    # of all k-points on every rank.
+    gathered = gather_orbitals(basis, symmetrized.ψ, symmetrized.occupation)
+
+    # With a symmetry-reduced k-point grid, k - q is in general not an irreducible k-point.
+    # We therefore unfold the occupied orbitals to the full Monkhorst-Pack grid.
+    unfold_orbitals(basis, gathered.kpoints, gathered.ψ, gathered.occupation)
 end
 
 
@@ -297,19 +212,13 @@ function exx_operator(ace::AceExx, basis::PlaneWaveBasis{T}, interaction_kernels
                       ψ, occupation, occupation_threshold) where {T}
     mask_occ = occupied_empty_masks(occupation, occupation_threshold).mask_occ
     mask_sketch = ace.sketch_with_extra_orbitals ? [1:size(ψk, 2) for ψk in ψ] : mask_occ
-
-    # With a symmetry-reduced k-point grid, k - q is not always an irreducible k-point, so
-    # we unfold the occupied space here. The exchange operator itself is only built on the
-    # irreducible k-points, see unfold_occupied for details.
-    occupied_irred = gather_occupied(basis, ψ, occupation, mask_occ)
-    occupied_irred = symmetrize_occupied(basis, occupied_irred; occupation_threshold)
-    occupied_red   = unfold_occupied(basis, occupied_irred)
+    γ_red = _gather_reducible_density_matrix(basis, ψ, occupation; occupation_threshold) 
 
     E = zero(T)
     ops = []
     for (ik, kpt) in enumerate(basis.kpoints)
         # Build the ExchangeOperator Vxk acting on orbitals at k
-        Vxk = ExchangeOperator(basis, kpt, interaction_kernels, q_points, occupied_red)
+        Vxk = ExchangeOperator(basis, kpt, interaction_kernels, q_points, γ_red)
 
         # ACE compression using as sketch space all orbitals the user wants for compression
         ψk_sketch = @view ψ[ik][:, mask_sketch[ik]]
@@ -333,7 +242,7 @@ end
 @timing function compress_exchange(Vxk::ExchangeOperator, ψk::AbstractMatrix)
     basis = Vxk.basis
     kpt = Vxk.kpoint
-    occupied_red = Vxk.occupied_red
+    γ_red = Vxk.γ_red
 
     # Compute Wk = Vxk * ψk. Applying Vxk to each column of ψk separately would transform
     # the occupied orbitals at all k' to real space once per column. Instead we loop
@@ -344,11 +253,11 @@ end
                                   Wnk_real=similar(ψk, basis.fft_size...),
                                   Wnk=similar(ψk, size(ψk, 1)))
     for (q, kernel_q) in zip(Vxk.q_points, Vxk.interaction_kernels)
-        ikp, ΔG = find_equivalent_kpt(occupied_red.kpoints, kpt.coordinate - q, kpt.spin)
+        ikp, ΔG = find_equivalent_kpt(γ_red.kpoints, kpt.coordinate - q, kpt.spin)
         phase   = map(r -> cis2pi(-dot(ΔG, r)), r_vectors(basis))
 
-        kpt_kp = occupied_red.kpoints[ikp]
-        ψkp    = occupied_red.ψ[ikp]
+        kpt_kp = γ_red.kpoints[ikp]
+        ψkp    = γ_red.ψ[ikp]
         ψkp_real = similar(ψkp, basis.fft_size..., size(ψkp, 2))
         parallel_loop_over_range(axes(ψkp, 2)) do m
             ifft!(@view(ψkp_real[:, :, :, m]), basis, kpt_kp, @view(ψkp[:, m]))
@@ -359,8 +268,8 @@ end
             ifft!(storage.ψnk_real, basis, kpt, ψk[:, n])
             storage.Wnk_real .= 0
             add_exchange_kp!(storage.Wnk_real, basis, storage.ψnk_real,
-                             eachslice(ψkp_real; dims=4), occupied_red.occupation[ikp],
-                             occupied_red.kweights[ikp], kernel_q, phase)
+                             eachslice(ψkp_real; dims=4), γ_red.occupation[ikp],
+                             γ_red.kweights[ikp], kernel_q, phase)
             fft!(storage.Wnk, basis, kpt, storage.Wnk_real)
             Wk[:, n] .+= storage.Wnk
         end

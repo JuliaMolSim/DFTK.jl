@@ -6,8 +6,8 @@ using Random  # Used to have a generic API for CPU and GPU computations alike: s
 # others when using temperature. It is set to 0.0 by default, to treat with insulators.
 function select_occupied_orbitals(basis, ψ, occupation; threshold=0.0)
     mask_occ = occupied_empty_masks(occupation, threshold).mask_occ
-    selected_ψ   = [@view ψk[:, mask_occ[ik]] for (ik, ψk)   in enumerate(ψ)]
-    selected_occ = [      occk[mask_occ[ik]]  for (ik, occk) in enumerate(occupation)]
+    selected_ψ   = [@view ψk[:, maskk] for (ψk,   maskk) in zip(ψ, mask_occ)]
+    selected_occ = [       occk[maskk] for (occk, maskk) in zip(occupation, mask_occ)]
 
     # if we have an insulator, sanity check that the orbitals we kept are the
     # occupied ones

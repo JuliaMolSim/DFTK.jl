@@ -181,30 +181,30 @@ function apply!(Hψ, op::DivAgradOperator, ψ;
 end
 # TODO Implement  Base.Matrix(op::DivAgradOperator)
 
-struct ExchangeOperator{T <: Real,Tkernel,Tq,Tocc} <: RealFourierOperator
+struct ExchangeOperator{T <: Real,Tkernel,Tq,Tgamma} <: RealFourierOperator
     basis::PlaneWaveBasis{T}
     kpoint::Kpoint{T}
     interaction_kernels::Tkernel  # Vector{Array{T,3}}: kernel on the FFT cube, one per q
     q_points::Tq                  # Vector{Vec3{T}}: momentum transfers (reduced coords)
-    occupied_red::Tocc            # Occupied orbitals of the full reducible k-point grid
-    #                             # (i.e. not using symmetry and incl. other MPI ranks)
-    #                             # in Fourier space, result of unfold_occupied
+    γ_red::Tgamma    # Representation of the density matrix: # Occupied orbitals of the full
+    #                # reducible k-point grid # (i.e. not using symmetry and incl. other MPI ranks),
+    #                # result of _gather_reducible_density_matrix
 end
 function apply!(Hψ, op::ExchangeOperator, ψ)
     kpt = op.kpoint
     ψnkp_real = similar(ψ.real)
     for (q, kernel_q) in zip(op.q_points, op.interaction_kernels)
         # k - q is equivalent to the k-point k' = k - q + ΔG
-        ikp, ΔG = find_equivalent_kpt(op.occupied_red.kpoints, kpt.coordinate - q, kpt.spin)
+        ikp, ΔG = find_equivalent_kpt(op.γ_red.kpoints, kpt.coordinate - q, kpt.spin)
 
         # Occupied orbitals at k' are transformed to real space only when needed,
         # one at a time, which saves memory
-        kpt_kp = op.occupied_red.kpoints[ikp]
+        kpt_kp = op.γ_red.kpoints[ikp]
         ψkp_real = (ifft!(ψnkp_real, op.basis, kpt_kp, ψnkp)
-                    for ψnkp in eachcol(op.occupied_red.ψ[ikp]))
+                    for ψnkp in eachcol(op.γ_red.ψ[ikp]))
         phase = map(r -> cis2pi(-dot(ΔG, r)), r_vectors(op.basis))
-        add_exchange_kp!(Hψ.real, op.basis, ψ.real, ψkp_real, op.occupied_red.occupation[ikp],
-                         op.occupied_red.kweights[ikp], kernel_q, phase)
+        add_exchange_kp!(Hψ.real, op.basis, ψ.real, ψkp_real, op.γ_red.occupation[ikp],
+                         op.γ_red.kweights[ikp], kernel_q, phase)
     end
 end
 
