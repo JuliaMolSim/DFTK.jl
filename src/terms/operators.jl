@@ -218,7 +218,6 @@ function add_exchange_kp!(Vψk_real, basis, ψk_real, ψkp_real, occ_kp, kweight
     x_fourier = similar(ψk_real)
     for (occ_nkp, ψnkp_real) in zip(occ_kp, ψkp_real)
         x_real .= conj.(ψnkp_real) .* ψk_real .* phase
-        # TODO Some symmetrisation of x_real might be needed here ...
 
         # Compute integral by Poisson solve, Vx_real overwrites x_real
         fft!(x_fourier, basis, x_real)
