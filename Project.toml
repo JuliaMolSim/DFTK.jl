@@ -3,6 +3,7 @@ uuid = "acf6eb54-70d9-11e9-0013-234b7a5f5337"
 version = "0.8.2"
 authors = ["Michael F. Herbst <info@michael-herbst.com>", "Antoine Levitt <antoine.levitt@inria.fr>"]
 
+
 [deps]
 AbstractFFTs = "621f4979-c628-5d54-868e-fcf4e3e8185c"
 Artifacts = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
