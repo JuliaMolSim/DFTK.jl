@@ -175,8 +175,7 @@ function _gather_reducible_density_matrix(basis, ψ, occupation; n_iter=2,
     # little group of k.
     ψ_occ   = [ψk[:, maskk] for (ψk,   maskk) in zip(ψ, mask_occ)]
     occ_occ = [ occk[maskk] for (occk, maskk) in zip(occupation, mask_occ)]
-    symmetrized = symmetrize_density_matrix(basis, ψ_occ, occ_occ;
-                                            n_iter, occupation_threshold, tol_symmetry)
+    symmetrized = symmetrize_density_matrix(basis, ψ_occ, occ_occ; n_iter, tol_symmetry)
 
     # The exchange operator at k couples to the occupied orbitals at all k' = k - q,
     # which may live on other MPI ranks. We therefore collect the occupied orbitals

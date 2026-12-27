@@ -354,13 +354,12 @@ end
 """
 Symmetrise the density matrix γ_k = ∑_n f_n |ψ_nk⟩⟨ψ_nk| (with f_n > 0) at the k-point kpt
 over its little group G_k = {g : S_g k = k + G}, i.e. γ_k ← γbar_k = 1/|G_k| ∑_g U_g γ_k U_g*.
-Returns approximate natural orbitals and occupations of γbar_k. The number of orbitals
-returned is at most the number passed (natural orbitals with negligible occupation are dropped).
+Returns approximate natural orbitals and occupations of γbar_k, as many as were passed.
 This function only does *approximate* symmetrisation, i.e.
 it assumes that ``∑_n f_n |ψ_nk⟩⟨ψ_nk|`` is already almost commuting with the symmetry operations.
 """
-function symmetrize_density_matrix(basis::PlaneWaveBasis{T}, kpt, ψk, occk; n_iter=2,
-                                   occupation_threshold, tol_symmetry=SYMMETRY_TOLERANCE) where {T}
+function symmetrize_density_matrix(basis::PlaneWaveBasis, kpt, ψk, occk; n_iter=2,
+                                   tol_symmetry=SYMMETRY_TOLERANCE)
     symops_k = little_group(basis.symmetries, kpt.coordinate; tol_symmetry)
     n_symop  = length(symops_k)
     (isempty(occk) || n_symop == 1) && return (; ψ=ψk, occupation=occk)
@@ -380,13 +379,8 @@ function symmetrize_density_matrix(basis::PlaneWaveBasis{T}, kpt, ψk, occk; n_i
     for _ = 1:n_iter
         X = ortho_qr(apply_γbar(X))
     end
-    occupation, V = eigen(Hermitian(to_cpu(X' * apply_γbar(X))))
-
-    # Natural orbitals below the threshold are dropped like unoccupied orbitals. The floor
-    # removes the numerically zero occupations, e.g. if no threshold is given (zero).
-    keep = occupation .> max(occupation_threshold, 100eps(T))
-    (; ψ=X * to_device(basis.architecture, V[:, keep]),
-       occupation=to_device(basis.architecture, occupation[keep]))
+    occupation, V = eigen(Hermitian(X' * apply_γbar(X)))
+    (; ψ=X * V, occupation)
 end
 
 """
