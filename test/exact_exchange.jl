@@ -1,6 +1,7 @@
 @testitem "Comparison of VanillaExx to AceExx" tags=[:exx,:minimal] setup=[TestCases] begin
     using DFTK
     using LinearAlgebra
+    using Random
     using .TestCases: silicon
 
     function test_acexx_consistency(; kgrid=[1, 2, 3], kshift=[0, 1, 0]/2, Ecut=10,
@@ -14,10 +15,15 @@
 
         n_bands = div(silicon.n_electrons, 2, RoundUp)
         filled_occ = DFTK.filled_occupation(model)
-        ψ = [Matrix(qr(randn(ComplexF64, length(G_vectors(basis, kpt)), n_bands + n_empty)).Q)
-             for kpt in basis.kpoints]
-        occupation  = [filled_occ * append!(rand(n_bands), zeros(n_empty))
-                       for _ = 1:length(basis.kpoints)]
+        ψ = Matrix{ComplexF64}[]
+        occupation = Vector{Float64}[]
+        for kpt in basis.kpoints
+            # With more MPI ranks than k-points, k-points are duplicated across ranks.
+            # Seeding by k-point makes sure duplicates get identical orbitals and occupations.
+            rng = Xoshiro(hash((kpt.coordinate, kpt.spin)))
+            push!(ψ, DFTK.random_orbitals(rng, basis, kpt, n_bands + n_empty))
+            push!(occupation, filled_occ * append!(rand(rng, n_bands), zeros(n_empty)))
+        end
         occ_scaling = length(basis.kpoints) * silicon.n_electrons / sum(sum(occupation))
         occupation  = [occ * occ_scaling for occ in occupation]
 

@@ -79,14 +79,13 @@ function unsafe_unpack_ψ(x, sizes_ψ)
 end
 unpack_ψ(x, sizes_ψ) = deepcopy(unsafe_unpack_ψ(x, sizes_ψ))
 
-function random_orbitals(basis::PlaneWaveBasis{T}, kpt::Kpoint, howmany::Integer) where {T}
+function random_orbitals(rng::AbstractRNG, basis::PlaneWaveBasis{T}, kpt::Kpoint,
+                         howmany::Integer) where {T}
     orbitals = similar(G_vectors(basis), Complex{T}, length(G_vectors(basis, kpt)), howmany)
-    randn!(TaskLocalRNG(), orbitals)  # use the RNG on the device if we're using a GPU
+    randn!(rng, orbitals)
     ortho_qr(orbitals)
 end
-
-function random_orbitals(basis::AbstractBasis, howmany::Integer)
-    map(basis.kpoints) do kpt
-        random_orbitals(basis, kpt, howmany)
-    end
+function random_orbitals(rng::AbstractRNG, basis::AbstractBasis, howmany::Integer)
+    map(kpt -> random_orbitals(rng, basis, kpt, howmany), basis.kpoints)
 end
+random_orbitals(basis::AbstractBasis, args...) = random_orbitals(TaskLocalRNG(), basis, args...)
