@@ -274,8 +274,6 @@ function apply_symop(symop::SymOp, basis, kpoint, Skpoint, ψk::AbstractVecOrMat
     #      u_{Sk}(x) = u_{k}(S^{-1} (x - τ))
     # their Fourier transform is related as
     #      ̂u_{Sk}(G) = e^{-i G \cdot τ} ̂u_k(S^{-1} G)
-    # The index map and phases are computed on the CPU, the transformation of ψk itself
-    # happens on the device.
     invS = Mat3{Int}(inv(S))
     Gs_full = [G + kshift for G in to_cpu(G_vectors(basis, Skpoint))]
     iGs_irred = map(Gs_full) do G_full
