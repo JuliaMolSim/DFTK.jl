@@ -247,11 +247,15 @@ end
     basis = Vxk.basis
     kpt = Vxk.kpoint
     γ_red = Vxk.γ_red
-
-    # Compute Wk = Vxk * ψk. Applying Vxk to each column of ψk separately would transform
-    # the occupied orbitals at all k' to real space once per column. Instead we loop
-    # over k' outermost, keep only the orbitals of this k' in real space and accumulate
-    # Wk in Fourier space. This saves memory at the expense of more FFTs
+  
+    # Compute Wk = Vxk * ψk. Applying Vxk to each column of ψk separately would transform                                                                                                                       
+    # the occupied orbitals at all k' to real space once per column. Instead we loop                                                                                                                            
+    # over k' outermost, keep only the orbitals of this k' in real space and accumulate                                                                                                                         
+    # Wk in Fourier space. Accumulating Wk (and keeping ψk) in real space across all q                                                                                                                          
+    # would save 2 of the 2 + 2 n_occ FFTs per (q, n), but needs 2 * size(ψk, 2) real-space                                                                                                                     
+    # orbitals, which is large when sketching with many extra orbitals. Batching over                                                                                                                           
+    # sketch orbitals limits the memory, but requires re-transforming the k' orbitals per                                                                                                                       
+    # batch, which eats most of the gain, so we keep it simple. 
     Wk = zero(ψk)
     allocate_local_storage() = (; ψnk_real=similar(ψk, basis.fft_size...),
                                   Wnk_real=similar(ψk, basis.fft_size...),
