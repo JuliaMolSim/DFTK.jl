@@ -576,14 +576,25 @@ function unfold_bz(scfres; skip_hamiltonian=false)
     merge(scfres, new_scfres)
 end
 
+"""
+Unfold orbitals and occupations given at the irreducible k-points `kpoints_irred` of all
+MPI ranks (e.g. from [`gather_orbitals`](@ref)) to the full Monkhorst-Pack grid of `basis`.
+Each k-point of the full grid occurs once (duplicates over MPI ranks are dropped), with
+weights summing to one per spin. `ik_irreds` maps each k-point of the result to the
+index of the irreducible k-point (in `kpoints_irred`) it was obtained from.
+"""
 @timing function unfold_orbitals(basis::PlaneWaveBasis{T}, kpoints_irred, kweights_irred,
                                  ψ, occupation) where {T}
     # For each k-point S k in the star of an irreducible k-point k, U ψ_k is a
     # valid choice of orbitals at S k (see apply_symop) with the same occupations.
     @assert length(ψ) == length(occupation) == length(kpoints_irred) == length(kweights_irred)
-    if basis.n_irreducible_kpoints == length(basis.kgrid)  # nothing to do
-        return (; kpoints=kpoints_irred, kweights=kweights_irred, ψ, occupation,
-                  ik_irreds=collect(eachindex(kpoints_irred)))
+    if basis.n_irreducible_kpoints == length(basis.kgrid)
+        # Nothing to unfold, but drop the k-points duplicated over MPI ranks (see the
+        # PlaneWaveBasis constructor), such that each k-point of the grid occurs once.
+        ik_irreds = unique(ik -> (kpoints_irred[ik].spin, kpoints_irred[ik].coordinate),
+                           eachindex(kpoints_irred))
+        return (; kpoints=kpoints_irred[ik_irreds], kweights=kweights_irred[ik_irreds],
+                  ψ=ψ[ik_irreds], occupation=occupation[ik_irreds], ik_irreds)
     end
 
     # The k-points of all MPI ranks (incl. spin and duplicates) are needed.

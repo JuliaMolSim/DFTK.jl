@@ -750,6 +750,7 @@ full k-weight.
 
     # TODO: Here one could implement an additional step to remove duplication, such that
     #       in the end again the sum of the kweights is one and no orbitals are duplicate.
+    #       Right now unfold_orbitals takes care of this if called after unfolding.
     (; kpoints, kweights, ψ=ψ_global, occupation=occ_global)
 end
 

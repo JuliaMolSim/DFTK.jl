@@ -55,6 +55,34 @@
     end
 end
 
+@testitem "Unfolding of gathered orbitals" tags=[:exx] setup=[TestCases] begin
+    using DFTK
+    using LinearAlgebra
+    using .TestCases: silicon
+
+    model = model_DFT(silicon.lattice, silicon.atoms, silicon.positions;
+                      functionals=LDA())
+    # A single k-point is duplicated if there is more than one MPI rank
+    for (kgrid, use_symmetries) in (([1, 1, 1], false), ([2, 1, 1], false), ([2, 2, 2], true))
+        basis = PlaneWaveBasis(model; Ecut=5, kgrid,
+                               use_symmetries_for_kpoint_reduction=use_symmetries)
+        ψ = DFTK.random_orbitals(basis, 2)
+        occupation = [fill(2.0, 2) for _ in basis.kpoints]
+        gathered = DFTK.gather_orbitals(basis, ψ, occupation)
+        unfolded = DFTK.unfold_orbitals(basis, gathered.kpoints, gathered.kweights,
+                                        gathered.ψ, gathered.occupation)
+
+        # Each k-point of the full grid occurs once
+        @test length(unfolded.kpoints) == length(basis.kgrid)
+        @test allunique(kpt.coordinate for kpt in unfolded.kpoints)
+        @test sum(unfolded.kweights) ≈ 1
+        for (ψk, ik_irred) in zip(unfolded.ψ, unfolded.ik_irreds)
+            @test ψk' * ψk ≈ I
+            use_symmetries || @test ψk == gathered.ψ[ik_irred]
+        end
+    end
+end
+
 @testitem "Exact exchange energy of a k-point grid against its supercell" #=
         =# tags=[:exx, :dont_test_mpi] setup=[TestCases] begin
     using DFTK
