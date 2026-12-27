@@ -127,6 +127,12 @@ function load_scfres_jld2(jld, basis; skip_hamiltonian, strict, comm)
         if mpi_master(comm)
             data = jld[key]
             n = ndims(data)
+            # Only the irreducible k-points are stored, in the jld2 file,
+            # but the basis may duplicate some of them to fill all MPI ranks
+            # (see PlaneWaveBasis constructor). If that's the case, repeat this data on reading.
+            ik_stored = [findfirst(==(kcoord), basis.kcoords_global)
+                         for kcoord in basis.kcoords_global]
+            data = data[ntuple(_ -> Colon(), n-2)..., ik_stored, :]
             data = reshape(data, size(data)[1:n-2]..., size(data, n-1) * size(data, n))
         else
             data = nothing
