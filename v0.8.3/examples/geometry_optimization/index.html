@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><title>Geometry optimization · DFTK.jl</title><meta name="title" content="Geometry optimization · DFTK.jl"/><meta property="og:title" content="Geometry optimization · DFTK.jl"/><meta property="twitter:title" content="Geometry optimization · DFTK.jl"/><meta name="description" content="Documentation for DFTK.jl."/><meta property="og:description" content="Documentation for DFTK.jl."/><meta property="twitter:description" content="Documentation for DFTK.jl."/><meta property="og:url" content="https://docs.dftk.org/stable/examples/geometry_optimization/"/><meta property="twitter:url" content="https://docs.dftk.org/stable/examples/geometry_optimization/"/><link rel="canonical" href="https://docs.dftk.org/stable/examples/geometry_optimization/"/><script data-outdated-warner src="../../assets/warner.js"></script><link href="https://cdnjs.cloudflare.com/ajax/libs/lato-font/3.0.0/css/lato-font.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/juliamono/0.050/juliamono.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/fontawesome.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/solid.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/brands.min.css" rel="stylesheet" type="text/css"/><link href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.8/katex.min.css" rel="stylesheet" type="text/css"/><script>documenterBaseURL="../.."</script><script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js" data-main="../../assets/documenter.js"></script><script src="../../search_index.js"></script><script src="../../siteinfo.js"></script><script src="../../../versions.js"></script><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-mocha.css" data-theme-name="catppuccin-mocha"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-macchiato.css" data-theme-name="catppuccin-macchiato"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-frappe.css" data-theme-name="catppuccin-frappe"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/catppuccin-latte.css" data-theme-name="catppuccin-latte"/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-dark.css" data-theme-name="documenter-dark" data-theme-primary-dark/><link class="docs-theme-link" rel="stylesheet" type="text/css" href="../../assets/themes/documenter-light.css" data-theme-name="documenter-light" data-theme-primary/><script src="../../assets/themeswap.js"></script><link href="../../assets/favicon.ico" rel="icon" type="image/x-icon"/><link href="../../assets/custom.css" rel="stylesheet" type="text/css"/></head><body><div id="documenter"><nav class="docs-sidebar"><a class="docs-logo" href="../../"><img src="../../assets/logo.png" alt="DFTK.jl logo"/></a><div class="docs-package-name"><span class="docs-autofit"><a href="../../">DFTK.jl</a></span></div><button class="docs-search-query input is-rounded is-small is-clickable my-2 mx-auto py-1 px-2" id="documenter-search-query">Search docs (Ctrl + /)</button><ul class="docs-menu"><li><a class="tocitem" href="../../">Home</a></li><li><a class="tocitem" href="../../features/">DFTK features</a></li><li><span class="tocitem">Getting started</span><ul><li><a class="tocitem" href="../../guide/installation/">Installation</a></li><li><a class="tocitem" href="../../guide/tutorial/">General Tutorial</a></li><li><a class="tocitem" href="../../guide/tutorialmath/">Mathematical Tutorial</a></li><li><a class="tocitem" href="../../guide/introductory_resources/">Introductory resources</a></li></ul></li><li><span class="tocitem">Basic DFT calculations</span><ul><li><a class="tocitem" href="../metallic_systems/">Temperature and metallic systems</a></li><li><a class="tocitem" href="../collinear_magnetism/">Collinear spin and magnetic systems</a></li><li><a class="tocitem" href="../convergence_study/">Performing a convergence study</a></li><li><a class="tocitem" href="../pseudopotentials/">Pseudopotentials</a></li><li><a class="tocitem" href="../supercells/">Creating and modelling metallic supercells</a></li><li><a class="tocitem" href="../gaas_surface/">Modelling a gallium arsenide surface</a></li><li><a class="tocitem" href="../graphene/">Graphene band structure</a></li><li class="is-active"><a class="tocitem" href>Geometry optimization</a><ul class="internal"><li><a class="tocitem" href="#Fixed-cell"><span>Fixed cell</span></a></li><li><a class="tocitem" href="#Variable-cell"><span>Variable cell</span></a></li></ul></li><li><a class="tocitem" href="../energy_cutoff_smearing/">Energy cutoff smearing</a></li><li><a class="tocitem" href="../hubbard/">Hubbard correction (DFT+U)</a></li><li><a class="tocitem" href="../dispersion_correction/">Dispersion correction (DFT-D3)</a></li><li><a class="tocitem" href="../exact_exchange/">Exact exchange and Hybrid DFT</a></li><li><a class="tocitem" href="../hybrid_bands/">Hybrid DFT band structures</a></li></ul></li><li><span class="tocitem">Response and properties</span><ul><li><a class="tocitem" href="../elastic_constants/">Elastic constants</a></li><li><a class="tocitem" href="../electric_field_response/">Electric field response</a></li><li><a class="tocitem" href="../phonons/">Phonon computations</a></li></ul></li><li><span class="tocitem">Ecosystem integration</span><ul><li><a class="tocitem" href="../../ecosystem/atomsbase/">AtomsBase integration</a></li><li><a class="tocitem" href="../../ecosystem/atomscalculators/">AtomsCalculators integration</a></li><li><a class="tocitem" href="../../ecosystem/input_output/">Input and output formats</a></li><li><a class="tocitem" href="../../ecosystem/atomistic_simulation_environment/">Atomistic simulation environment (ASE)</a></li><li><a class="tocitem" href="../../ecosystem/wannier/">Wannierization using Wannier.jl or Wannier90</a></li></ul></li><li><span class="tocitem">Tips and tricks</span><ul><li><a class="tocitem" href="../../tricks/achieving_convergence/">Achieving DFT convergence</a></li><li><a class="tocitem" href="../../tricks/parallelization/">Timings and parallelization</a></li><li><a class="tocitem" href="../../tricks/gpu/">Using DFTK on GPUs</a></li><li><a class="tocitem" href="../../tricks/scf_checkpoints/">Saving SCF results on disk and SCF checkpoints</a></li><li><a class="tocitem" href="../../tricks/compute_clusters/">Using DFTK on compute clusters</a></li></ul></li><li><span class="tocitem">Solvers</span><ul><li><a class="tocitem" href="../custom_solvers/">Custom solvers</a></li><li><a class="tocitem" href="../scf_callbacks/">Monitoring self-consistent field calculations</a></li><li><a class="tocitem" href="../compare_solvers/">Comparison of DFT solvers</a></li><li><a class="tocitem" href="../analysing_scf_convergence/">Analysing SCF convergence</a></li></ul></li><li><span class="tocitem">Nonstandard models</span><ul><li><a class="tocitem" href="../orbital_free_dft/">Orbital-free DFT</a></li><li><a class="tocitem" href="../gross_pitaevskii/">Gross-Pitaevskii equation in one dimension</a></li><li><a class="tocitem" href="../gross_pitaevskii_2D/">Gross-Pitaevskii equation with external magnetic field</a></li><li><a class="tocitem" href="../custom_potential/">Custom potential</a></li><li><a class="tocitem" href="../cohen_bergstresser/">Cohen-Bergstresser model</a></li><li><a class="tocitem" href="../anyons/">Anyonic models</a></li></ul></li><li><span class="tocitem">Error control</span><ul><li><a class="tocitem" href="../arbitrary_floattype/">Arbitrary floating-point types</a></li><li><a class="tocitem" href="../error_estimates_forces/">Practical error bounds for the forces</a></li></ul></li><li><span class="tocitem">Theoretical Background</span><ul><li><a class="tocitem" href="../../guide/periodic_problems/">Periodic problems and plane-wave discretisations</a></li><li><a class="tocitem" href="../../guide/discretisation/">Comparing discretization techniques</a></li><li><a class="tocitem" href="../../guide/atomic_chains/">Modelling atomic chains</a></li><li><a class="tocitem" href="../../guide/density_functional_theory/">Introduction to density-functional theory</a></li><li><a class="tocitem" href="../../guide/self_consistent_field/">Self-consistent field methods</a></li></ul></li><li><span class="tocitem">Developer resources</span><ul><li><a class="tocitem" href="../../developer/setup/">Developer setup</a></li><li><a class="tocitem" href="../../developer/testsystem/">Unit test system</a></li><li><a class="tocitem" href="../../developer/conventions/">Notation and conventions</a></li><li><a class="tocitem" href="../../developer/style_guide/">Developer&#39;s style guide</a></li><li><a class="tocitem" href="../../developer/data_structures/">Data structures</a></li><li><a class="tocitem" href="../../developer/useful_formulas/">Useful formulas</a></li><li><a class="tocitem" href="../../developer/symmetries/">Crystal symmetries</a></li><li><a class="tocitem" href="../../developer/gpu_computations/">GPU computations</a></li><li><a class="tocitem" href="../../developer/debug_dumps/">Debug dumping mechanism</a></li></ul></li><li><a class="tocitem" href="../../api/">API reference</a></li><li><a class="tocitem" href="../../publications/">Publications</a></li><li><a class="tocitem" href="../../research/">Research conducted with DFTK</a></li></ul><div class="docs-version-selector field has-addons"><div class="control"><span class="docs-label button is-static is-size-7">Version</span></div><div class="docs-selector control is-expanded"><div class="select is-fullwidth is-size-7"><select id="documenter-version-selector"></select></div></div></div></nav><div class="docs-main"><header class="docs-navbar"><a class="docs-sidebar-button docs-navbar-link fa-solid fa-bars is-hidden-desktop" id="documenter-sidebar-button" href="#"></a><nav class="breadcrumb"><ul class="is-hidden-mobile"><li><a class="is-disabled">Basic DFT calculations</a></li><li class="is-active"><a href>Geometry optimization</a></li></ul><ul class="is-hidden-tablet"><li class="is-active"><a href>Geometry optimization</a></li></ul></nav><div class="docs-right"><a class="docs-navbar-link" href="https://github.com/JuliaMolSim/DFTK.jl" title="View the repository on GitHub"><span class="docs-icon fa-brands"></span><span class="docs-label is-hidden-touch">GitHub</span></a><a class="docs-navbar-link" href="https://github.com/JuliaMolSim/DFTK.jl/blob/master/examples/geometry_optimization.jl" title="Edit source on GitHub"><span class="docs-icon fa-solid"></span></a><a class="docs-settings-button docs-navbar-link fa-solid fa-gear" id="documenter-settings-button" href="#" title="Settings"></a><a class="docs-article-toggle-button fa-solid fa-chevron-up" id="documenter-article-toggle-button" href="javascript:;" title="Collapse all docstrings"></a></div></header><article class="content" id="documenter-page"><h1 id="Geometry-optimization"><a class="docs-heading-anchor" href="#Geometry-optimization">Geometry optimization</a><a id="Geometry-optimization-1"></a><a class="docs-heading-anchor-permalink" href="#Geometry-optimization" title="Permalink"></a></h1><h2 id="Fixed-cell"><a class="docs-heading-anchor" href="#Fixed-cell">Fixed cell</a><a id="Fixed-cell-1"></a><a class="docs-heading-anchor-permalink" href="#Fixed-cell" title="Permalink"></a></h2><p>We use DFTK and the <a href="https://github.com/JuliaMolSim/GeometryOptimization.jl/">GeometryOptimization</a> package to find the minimal-energy bond length of the <span>$H_2$</span> molecule. First we set up an appropriate <code>DFTKCalculator</code> (see <a href="../../ecosystem/atomscalculators/#AtomsCalculators-integration">AtomsCalculators integration</a>), for which we use the LDA model just like in the <a href="../../guide/tutorial/#Tutorial">Tutorial</a> for silicon in combination with a pseudodojo pseudopotential (see <a href="../pseudopotentials/#Pseudopotentials">Pseudopotentials</a>).</p><pre><code class="language-julia hljs">using DFTK
+using PseudoPotentialData
+
+pseudopotentials = PseudoFamily(&quot;dojo.nc.sr.pbe.v0_4_1.standard.upf&quot;)
+calc = DFTKCalculator(;
+    model_kwargs = (; functionals=LDA(), pseudopotentials),  # model_DFT keyword arguments
+    basis_kwargs = (; kgrid=[1, 1, 1], Ecut=10)  # PlaneWaveBasis keyword arguments
+)</code></pre><pre><code class="nohighlight hljs">DFTKCalculator(functionals=Xc(lda_x, lda_c_pw), pseudopotentials=PseudoFamily(&quot;dojo.nc.sr.pbe.v0_4_1.standard.upf&quot;), Ecut=10, kgrid=[1, 1, 1])</code></pre><p>Next we set up an initial hydrogen molecule within a box of vacuum. We use the parameters of the <a href="https://docs.abinit.org/tutorial/base1/">equivalent tutorial from ABINIT</a> and DFTK&#39;s <a href="../../ecosystem/atomsbase/#AtomsBase-integration">AtomsBase integration</a> to setup the hydrogen molecule. We employ a simulation box of 10 bohr times 10 bohr times 10 bohr and a pseudodojo pseudopotential.</p><pre><code class="language-julia hljs">using LinearAlgebra
+using Unitful
+using UnitfulAtomic
+
+r0 = 1.4   # Initial bond length in Bohr
+a  = 10.0  # Box size in Bohr
+
+cell_vectors = [[a, 0, 0]u&quot;bohr&quot;, [0, a, 0]u&quot;bohr&quot;, [0, 0, a]u&quot;bohr&quot;]
+h2_crude = periodic_system([:H =&gt; [0, 0, 0.]u&quot;bohr&quot;,
+                            :H =&gt; [r0, 0, 0]u&quot;bohr&quot;],
+                           cell_vectors)</code></pre><pre><code class="nohighlight hljs">FlexibleSystem(H₂, periodicity = TTT):
+    cell_vectors      : [      10        0        0;
+                                0       10        0;
+                                0        0       10]u&quot;a₀&quot;
+
+    Atom(H,  [       0,        0,        0]u&quot;a₀&quot;)
+    Atom(H,  [     1.4,        0,        0]u&quot;a₀&quot;)
+</code></pre><p>Finally we call <code>minimize_energy!</code> to start the geometry optimisation. We use <code>verbosity=2</code> to get some insight into the minimisation. With <code>verbosity=1</code> only a summarising table would be printed and with <code>verbosity=0</code> (default) the minimisation would be quiet.</p><pre><code class="language-julia hljs">using GeometryOptimization
+results = minimize_energy!(h2_crude, calc; tol_forces=2e-6, verbosity=2)
+nothing  # hide</code></pre><pre><code class="nohighlight hljs">n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.110377821636                   -0.82   0.80    6.0    6.28s
+  2   -1.117186674711       -2.17       -1.84   0.80    1.0    4.24s
+  3   -1.117247652644       -4.21       -2.69   0.80    1.0   15.6ms
+  4   -1.117249205122       -5.81       -3.40   0.80    2.0   16.4ms
+  5   -1.117249250050       -7.35       -4.00   0.80    1.0   22.7ms
+  6   -1.117249253006       -8.53       -4.53   0.80    1.0   14.8ms
+  7   -1.117249253238       -9.63       -5.32   0.80    1.0   17.7ms
+  8   -1.117249253256      -10.76       -6.02   0.80    2.0   16.0ms
+  9   -1.117249253256      -12.55       -6.50   0.80    1.0   14.8ms
+ 10   -1.117249253256      -13.45       -7.45   0.80    1.0   17.6ms
+ 11   -1.117249253256      -15.35       -8.07   0.80    1.0   14.6ms
+ 12   -1.117249253256      -15.18       -8.54   0.80    2.0   18.4ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.117249253256                   -8.98   0.80    1.0    5.93s
+
+    Geometry optimisation convergence (in atomic units)
+┌─────┬─────────────────┬───────────┬─────────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼────────┤
+│   0 │ -1.117249253256 │           │   0.0269317 │  21.8s │
+└─────┴─────────────────┴───────────┴─────────────┴────────┘
+
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.117516058661                   -2.46   0.80    1.0   10.6ms
+  2   -1.117518646579       -5.59       -3.49   0.80    1.0   14.8ms
+  3   -1.117518673512       -7.57       -4.23   0.80    1.0   14.8ms
+  4   -1.117518673976       -9.33       -5.14   0.80    1.0   15.0ms
+  5   -1.117518673991      -10.81       -5.92   0.80    1.0   15.1ms
+  6   -1.117518673992      -12.14       -6.42   0.80    1.0   15.4ms
+  7   -1.117518673992      -13.33       -7.39   0.80    1.0   68.4ms
+  8   -1.117518673992      -14.65       -8.18   0.80    1.0   15.7ms
+  9   -1.117518673992   +  -14.45       -8.96   0.80    1.0   15.6ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.117518673992                  -10.20   0.80    1.0   10.2ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118240138726                   -1.69   0.80    2.0   11.5ms
+  2   -1.118336881467       -4.01       -2.68   0.80    1.0   43.7ms
+  3   -1.118338068650       -5.93       -3.42   0.80    1.0   14.6ms
+  4   -1.118338081211       -7.90       -4.28   0.80    1.0   14.8ms
+  5   -1.118338081556       -9.46       -4.83   0.80    1.0   15.0ms
+  6   -1.118338081595      -10.41       -5.40   0.80    1.0   15.2ms
+  7   -1.118338081598      -11.46       -6.18   0.80    1.0   15.7ms
+  8   -1.118338081599      -12.68       -7.35   0.80    1.0   19.0ms
+  9   -1.118338081599      -14.40       -7.70   0.80    2.0   16.7ms
+ 10   -1.118338081599   +  -14.88       -8.61   0.80    1.0   15.4ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118338081599                   -9.48   0.80    1.0   10.0ms
+
+┌─────┬─────────────────┬───────────┬─────────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼────────┤
+│   1 │ -1.118338081599 │           │  0.00297052 │  2.11s │
+└─────┴─────────────────┴───────────┴─────────────┴────────┘
+
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118344773796                   -3.09   0.80    1.0   10.0ms
+  2   -1.118344917044       -6.84       -4.11   0.80    1.0   14.2ms
+  3   -1.118344918521       -8.83       -4.86   0.80    1.0   14.2ms
+  4   -1.118344918547      -10.59       -5.78   0.80    1.0   25.8ms
+  5   -1.118344918548      -12.09       -6.55   0.80    1.0   14.5ms
+  6   -1.118344918548      -13.44       -7.04   0.80    1.0   14.8ms
+  7   -1.118344918548      -14.81       -8.13   0.80    1.0   14.8ms
+  8   -1.118344918548      -15.65       -8.95   0.80    1.0   26.4ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118344918548                   -9.75   0.80    1.0   9.78ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118352776117                   -2.61   0.80    1.0   12.9ms
+  2   -1.118354139131       -5.87       -3.62   0.80    1.0   14.1ms
+  3   -1.118354153205       -7.85       -4.37   0.80    1.0   14.1ms
+  4   -1.118354153451       -9.61       -5.29   0.80    1.0   16.8ms
+  5   -1.118354153459      -11.10       -6.06   0.80    1.0   14.3ms
+  6   -1.118354153460      -12.45       -6.55   0.80    1.0   14.5ms
+  7   -1.118354153460      -13.60       -7.65   0.80    1.0   17.0ms
+  8   -1.118354153460   +  -15.18       -8.45   0.80    1.0   14.5ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118354153460                   -9.24   0.80    1.0   9.50ms
+
+┌─────┬─────────────────┬───────────┬─────────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼────────┤
+│   2 │ -1.118354153460 │     -4.79 │  4.47253e-5 │  369ms │
+└─────┴─────────────────┴───────────┴─────────────┴────────┘
+
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118354154922                   -4.94   0.80    1.0   22.0ms
+  2   -1.118354154951      -10.54       -5.96   0.80    1.0   13.5ms
+  3   -1.118354154951      -12.52       -6.70   0.80    1.0   13.7ms
+  4   -1.118354154951      -14.42       -7.62   0.80    1.0   14.7ms
+  5   -1.118354154951      -15.65       -8.39   0.80    1.0   15.2ms
+  6   -1.118354154951   +  -14.70       -8.89   0.80    1.0   26.9ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118354154951                   -9.43   0.80    1.0   10.0ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118354156845                   -4.40   0.80    1.0   15.2ms
+  2   -1.118354157190       -9.46       -5.42   0.80    1.0   14.0ms
+  3   -1.118354157193      -11.45       -6.17   0.80    1.0   14.2ms
+  4   -1.118354157193      -13.20       -7.09   0.80    1.0   14.8ms
+  5   -1.118354157193   +  -14.51       -7.86   0.80    1.0   17.2ms
+  6   -1.118354157193      -14.33       -8.35   0.80    1.0   14.9ms
+  7   -1.118354157193   +  -14.18       -9.45   0.80    1.0   17.3ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -1.118354157193                  -10.08   0.80    1.0   9.71ms
+
+┌─────┬─────────────────┬───────────┬─────────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼────────┤
+│   3 │ -1.118354157193 │     -8.43 │  1.04605e-8 │  337ms │
+└─────┴─────────────────┴───────────┴─────────────┴────────┘
+
+</code></pre><p>Structure after optimisation (note that the atom has wrapped around)</p><pre><code class="language-julia hljs">results.system</code></pre><pre><code class="nohighlight hljs">FlexibleSystem(H₂, periodicity = TTT):
+    cell_vectors      : [      10        0        0;
+                                0       10        0;
+                                0        0       10]u&quot;a₀&quot;
+
+    Atom(H,  [-0.0431827, -2.07033e-34, -2.15498e-34]u&quot;a₀&quot;)
+    Atom(H,  [ 1.44318, 2.32012e-34, 5.3008e-35]u&quot;a₀&quot;)
+</code></pre><p>Compute final bond length:</p><pre><code class="language-julia hljs">rmin = norm(position(results.system[1]) - position(results.system[2]))
+println(&quot;Optimal bond length: &quot;, rmin)</code></pre><pre><code class="nohighlight hljs">Optimal bond length: 1.486365394213344 a₀
+</code></pre><p>Our result (1.486 Bohr) agrees with the <a href="https://docs.abinit.org/tutorial/base1/">equivalent tutorial from ABINIT</a>.</p><h2 id="Variable-cell"><a class="docs-heading-anchor" href="#Variable-cell">Variable cell</a><a id="Variable-cell-1"></a><a class="docs-heading-anchor-permalink" href="#Variable-cell" title="Permalink"></a></h2><p>Recent versions of <a href="https://github.com/JuliaMolSim/GeometryOptimization.jl/">GeometryOptimization</a> support cell optimization as well by passing <code>variablecell=true</code> to <code>minimize_energy!</code>.</p><p>For a plane-wave code like DFTK, variable cells pose an additional challenge: changes to the cell&#39;s size affect the used plane waves, leading to discontinuities in the energy and stresses. This can cause the geometry optimization to struggle and/or fail to converge.</p><p>A practical strategy to overcome this problem is <a href="../energy_cutoff_smearing/#Energy-cutoff-smearing">Energy cutoff smearing</a>. As a demonstration let us find the optimal lattice constant of silicon.</p><p>Like before we define a calculator, this time with a <code>kinetic_blowup</code> set to use energy cutoff smearing:</p><pre><code class="language-julia hljs">calc = DFTKCalculator(;
+    model_kwargs = (; functionals=LDA(), pseudopotentials,
+                      kinetic_blowup=BlowupCHV()),
+    basis_kwargs = (; kgrid=[2, 2, 2], Ecut=10)
+)</code></pre><pre><code class="nohighlight hljs">DFTKCalculator(functionals=Xc(lda_x, lda_c_pw), pseudopotentials=PseudoFamily(&quot;dojo.nc.sr.pbe.v0_4_1.standard.upf&quot;), Ecut=10, kgrid=[2, 2, 2])</code></pre><p>And here is our starting silicon structure:</p><pre><code class="language-julia hljs">a = 10.0u&quot;bohr&quot;   # Approximate Silicon lattice constant
+cell_vectors = a/2 * [[0, 1, 1], [1, 0, 1], [1, 1, 0]]
+initial_silicon = periodic_system([:Si =&gt;  ones(3)/8,
+                                   :Si =&gt; -ones(3)/8],
+                                  cell_vectors;
+                                  fractional=true)</code></pre><pre><code class="nohighlight hljs">FlexibleSystem(Si₂, periodicity = TTT):
+    cell_vectors      : [       0        5        5;
+                                5        0        5;
+                                5        5        0]u&quot;a₀&quot;
+
+    Atom(Si, [    1.25,     1.25,     1.25]u&quot;a₀&quot;)
+    Atom(Si, [   -1.25,    -1.25,    -1.25]u&quot;a₀&quot;)
+</code></pre><p>We now minimize, passing <code>variablecell=true</code>:</p><pre><code class="language-julia hljs">using GeometryOptimization
+results = minimize_energy!(initial_silicon, calc; variablecell=true,
+                           tol_virial=2e-6, verbosity=2)
+nothing  # hide</code></pre><pre><code class="nohighlight hljs">n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.335687562063                   -0.81   0.80    7.3    119ms
+  2   -8.340906601258       -2.28       -1.69   0.80    1.3   59.8ms
+  3   -8.341184879300       -3.56       -2.80   0.80    2.3   22.7ms
+  4   -8.341195173189       -4.99       -3.29   0.80    3.3   27.3ms
+  5   -8.341195203951       -7.51       -4.04   0.80    1.3   19.6ms
+  6   -8.341195206867       -8.54       -5.20   0.80    2.0   27.4ms
+  7   -8.341195207009       -9.85       -5.71   0.80    3.3   32.8ms
+  8   -8.341195207011      -11.80       -6.42   0.80    2.0   22.4ms
+  9   -8.341195207011      -13.07       -7.45   0.80    3.0   25.9ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.341195207011                   -9.20   0.80    1.0   47.3ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.341195207011                  -10.14   0.80    1.0   16.0ms
+
+                 Geometry optimisation convergence (in atomic units)
+┌─────┬─────────────────┬───────────┬─────────────┬─────────────┬──────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │ max(Virial) │ Pressure │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼─────────────┼──────────┼────────┤
+│   0 │ -8.341195207011 │           │ 5.96816e-33 │    0.163476 │    -0.16 │  20.1s │
+└─────┴─────────────────┴───────────┴─────────────┴─────────────┴──────────┴────────┘
+
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.350641950571                   -1.21   0.80   12.0    110ms
+  2   -8.351900339499       -2.90       -1.87   0.80    4.0   30.6ms
+  3   -8.351911134092       -4.97       -2.86   0.80    1.7   21.2ms
+  4   -8.351911654324       -6.28       -4.08   0.80    2.0   21.8ms
+  5   -8.351911702164       -7.32       -4.37   0.80    3.7   37.9ms
+  6   -8.351911702610       -9.35       -4.93   0.80    2.0   23.4ms
+  7   -8.351911702671      -10.21       -6.17   0.80    2.7   25.0ms
+  8   -8.351911702672      -11.95       -7.40   0.80    4.3   30.5ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.351911702672                   -8.52   0.80    1.0   16.3ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.351911702672                   -9.05   0.80    1.0   16.1ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353421540996                   -1.53   0.80   11.3   94.6ms
+  2   -8.353737701308       -3.50       -2.18   0.80    2.7   56.0ms
+  3   -8.353740931984       -5.49       -3.17   0.80    1.0   33.8ms
+  4   -8.353741097504       -6.78       -4.28   0.80    2.3   40.2ms
+  5   -8.353741115182       -7.75       -4.63   0.80    3.7   44.5ms
+  6   -8.353741115226      -10.35       -5.25   0.80    1.0   19.0ms
+  7   -8.353741115241      -10.82       -6.03   0.80    2.0   27.0ms
+  8   -8.353741115242      -12.16       -6.63   0.80    2.7   25.2ms
+  9   -8.353741115242      -13.67       -7.04   0.80    2.7   24.8ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353741115242                   -7.64   0.80    1.0   16.1ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353741115242                   -8.21   0.80    1.0   16.0ms
+
+┌─────┬─────────────────┬───────────┬─────────────┬─────────────┬──────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │ max(Virial) │ Pressure │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼─────────────┼──────────┼────────┤
+│   1 │ -8.353741115242 │           │             │   0.0156445 │   -0.016 │  4.48s │
+└─────┴─────────────────┴───────────┴─────────────┴─────────────┴──────────┴────────┘
+
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353753892166                   -3.28   0.80   11.3   54.4ms
+  2   -8.353754093502       -6.70       -3.95   0.80    1.0   18.4ms
+  3   -8.353754126066       -7.49       -4.61   0.80    3.7   44.6ms
+  4   -8.353754126172       -9.98       -5.62   0.80    2.7   24.7ms
+  5   -8.353754126178      -11.21       -6.49   0.80    3.7   27.0ms
+  6   -8.353754126179      -13.00       -7.77   0.80    3.0   25.8ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353754126178                   -8.31   0.80    1.0   16.3ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353754126179                   -8.82   0.80    1.0   16.1ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353841684626                   -2.00   0.80   11.7   57.4ms
+  2   -8.353877183914       -4.45       -2.67   0.80    1.0   18.6ms
+  3   -8.353878703928       -5.82       -3.53   0.80    2.0   21.5ms
+  4   -8.353878756772       -7.28       -4.23   0.80    2.3   23.9ms
+  5   -8.353878758197       -8.85       -5.04   0.80    2.7   29.8ms
+  6   -8.353878758258      -10.22       -5.99   0.80    2.0   23.2ms
+  7   -8.353878758259      -12.00       -6.67   0.80    3.3   26.2ms
+  8   -8.353878758259      -13.57       -7.20   0.80    3.3   26.8ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353878758259                   -7.99   0.80    1.0   16.3ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353878758259                   -8.52   0.80    1.0   16.0ms
+
+┌─────┬─────────────────┬───────────┬─────────────┬─────────────┬──────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │ max(Virial) │ Pressure │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼─────────────┼──────────┼────────┤
+│   2 │ -8.353878758259 │     -3.86 │             │ 0.000647475 │ -0.00065 │  2.29s │
+└─────┴─────────────────┴───────────┴─────────────┴─────────────┴──────────┴────────┘
+
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353878678121                   -3.93   0.80   11.7   56.7ms
+  2   -8.353878832343       -6.81       -4.47   0.80    1.0   18.4ms
+  3   -8.353878860386       -7.55       -4.85   0.80    4.3   36.5ms
+  4   -8.353878860419      -10.48       -5.87   0.80    1.7   20.9ms
+  5   -8.353878860422      -11.58       -6.33   0.80    3.0   26.1ms
+  6   -8.353878860422      -13.17       -7.47   0.80    2.0   21.1ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353878860422                   -8.09   0.80    1.0   16.1ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353878860422                   -8.82   0.80    1.0   15.8ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353878664552                   -3.43   0.80   11.0   53.9ms
+  2   -8.353878939268       -6.56       -4.08   0.80    1.0   18.4ms
+  3   -8.353879011079       -7.14       -4.58   0.80    4.7   36.9ms
+  4   -8.353879011199       -9.92       -5.44   0.80    1.7   21.7ms
+  5   -8.353879011213      -10.86       -6.83   0.80    2.3   23.4ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353879011213                   -7.58   0.80    1.0   16.0ms
+n     Energy            log10(ΔE)   log10(Δρ)   α      Diag   Δtime 
+---   ---------------   ---------   ---------   ----   ----   ------
+  1   -8.353879011213                   -8.01   0.80    1.0   16.1ms
+
+┌─────┬─────────────────┬───────────┬─────────────┬─────────────┬──────────┬────────┐
+│   n │          Energy │ log10(ΔE) │  max(Force) │ max(Virial) │ Pressure │  Δtime │
+├─────┼─────────────────┼───────────┼─────────────┼─────────────┼──────────┼────────┤
+│   3 │ -8.353879011213 │     -6.60 │             │  1.78179e-6 │  -1.8e-6 │  2.19s │
+└─────┴─────────────────┴───────────┴─────────────┴─────────────┴──────────┴────────┘
+
+</code></pre><p>Structure after optimization</p><pre><code class="language-julia hljs">results.system</code></pre><pre><code class="nohighlight hljs">FlexibleSystem(Si₂, periodicity = TTT):
+    cell_vectors      : [-5.08829e-36  5.27787  5.27787;
+                          5.27787 -5.08829e-36  5.27787;
+                          5.27787  5.27787 -5.08829e-36]u&quot;a₀&quot;
+
+    Atom(Si, [ 1.31947,  1.31947,  1.31947]u&quot;a₀&quot;)
+    Atom(Si, [-1.31947, -1.31947, -1.31947]u&quot;a₀&quot;)
+</code></pre><p>Since here the cell was rescaled but its shape did not change, we directly extract the optimal lattice constant from one of the cell vectors:</p><pre><code class="language-julia hljs">using AtomsBase
+amin = AtomsBase.cell_vectors(results.system)[1][2]*2
+println(&quot;Optimal lattice constant: &quot;, amin)</code></pre><pre><code class="nohighlight hljs">Optimal lattice constant: 10.555731970535213 a₀
+</code></pre><p>Note that while for silicon the positions of the atoms are fixed by symmetry, in general a variable cell optimization will try to optimize both the cell and the positions of the individual atoms.</p></article><nav class="docs-footer"><a class="docs-footer-prevpage" href="../graphene/">« Graphene band structure</a><a class="docs-footer-nextpage" href="../energy_cutoff_smearing/">Energy cutoff smearing »</a><div class="flexbox-break"></div><p class="footer-message">Powered by <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> and the <a href="https://julialang.org/">Julia Programming Language</a>.</p></nav></div><div class="modal" id="documenter-settings"><div class="modal-background"></div><div class="modal-card"><header class="modal-card-head"><p class="modal-card-title">Settings</p><button class="delete"></button></header><section class="modal-card-body"><p><label class="label">Theme</label><div class="select"><select id="documenter-themepicker"><option value="auto">Automatic (OS)</option><option value="documenter-light">documenter-light</option><option value="documenter-dark">documenter-dark</option><option value="catppuccin-latte">catppuccin-latte</option><option value="catppuccin-frappe">catppuccin-frappe</option><option value="catppuccin-macchiato">catppuccin-macchiato</option><option value="catppuccin-mocha">catppuccin-mocha</option></select></div></p><hr/><p>This document was generated with <a href="https://github.com/JuliaDocs/Documenter.jl">Documenter.jl</a> version 1.11.4 on <span class="colophon-date" title="Monday 28 December 2026 22:41">Monday 28 December 2026</span>. Using Julia version 1.13.6.</p></section><footer class="modal-card-foot"></footer></div></div></div></body></html>
