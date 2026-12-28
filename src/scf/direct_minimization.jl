@@ -111,36 +111,34 @@ function direct_minimization_orbitals(basis::PlaneWaveBasis{T};
     history_Δρ   = T[]
 
     n_iter = -1  # Optim has no solver-independent iteration counter
+    ρ_previous = nothing
     function optim_callback(optim_state)
         n_iter += 1
-        n_iter < 1 && return false
-        converged  && return true
+        if n_iter > 0
+            # Divide by the step length to avoid flagging convergence for tiny steps
+            Δρ = (ρ - ρ_previous) / optim_state.alpha
+            push!(history_Δρ,   norm(Δρ) * sqrt(basis.dvol))
+            push!(history_Etot, energies.total)
 
-        # This is the current preconditioned, but unscaled gradient, which implies that
-        # the next step would be ρout - ρ. We thus record convergence, but let Optim do
-        # one more step.
-        δψ = unsafe_unpack(optim_state.s)
-        ψ_next = [ortho_qr(ψ[ik] - δψ[ik]) for ik in 1:Nk]
-        ρout = compute_density(basis, ψ_next, occupation)
+            info = (; ham, basis, energies, occupation, ρ, ρin=ρ_previous, ψ,
+                    runtime_ns=time_ns() - start_ns, history_Δρ, history_Etot,
+                    stage=:iterate, algorithm="DM", n_iter, optim_state)
 
-        push!(history_Δρ,   norm(ρout - ρ) * sqrt(basis.dvol))
-        push!(history_Etot, energies.total)
-
-        info = (; ham, basis, energies, occupation, ρ=ρout, ρin=ρ, ψ,
-                runtime_ns=time_ns() - start_ns, history_Δρ, history_Etot,
-                stage=:iterate, algorithm="DM", n_iter, optim_state)
-
-        converged = is_converged(info)
-        info = callback(info)
-
-        false
+            converged = is_converged(info)
+            info = callback(info)
+        end
+        ρ_previous = ρ
+        converged
     end
 
     # computes energies and gradients
     function fg!(::Any, G, x)
-        ψ = unpack(x)
-        ρ = compute_density(basis, ψ, occupation)
-        energies, ham = energy_hamiltonian(basis, ψ, occupation; ρ)
+        # Optim often requests energy and gradient at the same x in separate calls
+        if isnothing(ρ) || ψ != unsafe_unpack(x)
+            ψ = unpack(x)
+            ρ = compute_density(basis, ψ, occupation)
+            energies, ham = energy_hamiltonian(basis, ψ, occupation; ρ)
+        end
 
         # The energy has terms like occ * <ψ|H|ψ>, so the gradient is 2occ Hψ
         if G !== nothing
@@ -164,11 +162,13 @@ function direct_minimization_orbitals(basis::PlaneWaveBasis{T};
                                   f_abstol=NaN, f_reltol=NaN, g_abstol=NaN,
                                   iterations=maxiter, kwargs...)
     optim_solver = optim_method(; P, precondprep=precondprep!, manifold, linesearch, alphaguess)
-    ψ_packed = pack(ψ)
-    objective = OnceDifferentiable(only_fg!(fg!), ψ_packed, zero(T); inplace=true)
-    res = Optim.optimize(objective, ψ_packed, optim_solver, optim_options)
 
-    ψ = unpack(Optim.minimizer(res))
+    # The callback assumes a line search method, where optim_state.alpha is the step length
+    @assert optim_solver isa Union{Optim.LBFGS, Optim.ConjugateGradient, Optim.GradientDescent}
+    res = Optim.optimize(only_fg!(fg!), pack(ψ), optim_solver, optim_options)
+
+    # Ensure ψ, ρ, energies and ham belong to the minimizer (no-op if evaluated last)
+    fg!(nothing, nothing, Optim.minimizer(res))
 
     # Final Rayleigh-Ritz (not strictly necessary, but sometimes useful)
     eigenvalues = Vector{T}[]
@@ -182,8 +182,6 @@ function direct_minimization_orbitals(basis::PlaneWaveBasis{T};
     εF = nothing  # does not necessarily make sense here, as the
                   # Aufbau property might not even be true
 
-    # We rely on the fact that the last point where fg! was called is the minimizer to
-    # avoid recomputing at ψ
     info = (; ham, basis, energies, converged, ρ, eigenvalues, occupation, εF,
             n_bands_converge=n_bands, n_iter=Optim.iterations(res), seed,
             runtime_ns=time_ns() - start_ns, history_Δρ, history_Etot,
@@ -239,7 +237,8 @@ end
 """
 Computes the ground state by direct minimization. `kwargs...` are
 passed to `Optim.Options()` and `optim_method` selects the optim approach
-which is employed. Orbital-free models are minimized over the density instead.
+which is employed (`Optim.LBFGS`, `Optim.ConjugateGradient` or `Optim.GradientDescent`).
+Orbital-free models are minimized over the density instead.
 """
 function direct_minimization(basis::PlaneWaveBasis; kwargs...)
     if is_orbital_free(basis)
