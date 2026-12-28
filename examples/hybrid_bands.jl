@@ -1,5 +1,10 @@
 # # Hybrid DFT band structures
 #
+# !!! warning "Incompatibility with the latest Wannier.jl"
+#     This version of DFTK cannot be installed together with Wannier.jl, as support for
+#     Wannier.jl 0.4 is still work in progress. To run this example use DFTK 0.8.2
+#     and Wannier.jl 0.3.
+#
 # In this example we discuss how to compute hybrid DFT bands structures using DFTK.
 #
 # !!! warning "Preliminary implementation"

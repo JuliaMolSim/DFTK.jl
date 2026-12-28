@@ -1,8 +1,6 @@
-@testitem "Test Wannierization" tags=[:dont_test_mpi, :dont_test_windows] setup=[TestCases] begin
+@testitem "Test Wannierization using wannier90" tags=[:dont_test_mpi, :dont_test_windows] setup=[TestCases] begin
     using DFTK
-    using Wannier
     using wannier90_jll
-    using Unitful
     silicon = TestCases.silicon
 
     model = model_DFT(silicon.lattice, silicon.atoms, silicon.positions; functionals=LDA())
@@ -38,6 +36,41 @@
                 @test  isfile("$tmpdir/Si.wout")
                 @test !isfile("$tmpdir/Si.werr")
             end
+    end
+end
+
+# TODO Re-enable once DFTK supports Wannier.jl 0.4 (Wannier.jl 0.3 is incompatible to Optim 2).
+#      This also requires to add Wannier to the test dependencies again.
+@testitem "Test Wannierization using Wannier.jl" skip=true #=
+    =# tags=[:dont_test_mpi, :dont_test_windows] setup=[TestCases] begin
+    using DFTK
+    using Wannier
+    using wannier90_jll
+    using Unitful
+    silicon = TestCases.silicon
+
+    model = model_DFT(silicon.lattice, silicon.atoms, silicon.positions; functionals=LDA())
+    kgrid = MonkhorstPack([4, 4, 4]; kshift=[1, 1, 1]/2)
+    basis = PlaneWaveBasis(model; Ecut=5, kgrid)
+    nbandsalg = AdaptiveBands(model; n_bands_converge=12)
+    scfres = self_consistent_field(basis; nbandsalg, tol=1e-12)
+
+    # sp3 orbitals on both silicon atoms
+    projections = [DFTK.wannier_projectors_sp3(silicon.positions[1]);
+                   DFTK.wannier_projectors_sp3(silicon.positions[2])]
+    n_wannier = length(projections)
+
+    mktempdir() do tmpdir
+        run_wannier90(scfres;
+                      projections,
+                      fileprefix="$tmpdir/Si",
+                      n_bands=10, n_wannier, bands_plot=true,
+                      num_print_cycles=50, num_iter=500,
+                      dis_win_max=17.185257,
+                      dis_froz_max=6.8318033,
+                      dis_num_iter=120,
+                      dis_mix_ratio=1.0,
+                      wannier_plot=true)
 
         @testset "Using Wannier.jl agrees with wannier90" begin
             model_files  = Wannier.read_w90("$tmpdir/Si")
