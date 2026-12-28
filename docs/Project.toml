@@ -45,5 +45,5 @@ DFTK = {path = ".."}
 AtomsBuilder = "0.2"
 AtomsCalculators = "0.2.3"
 Documenter = "~1.11"
-GeometryOptimization = "0.1"
+GeometryOptimization = "0.2"
 PseudoPotentialData = "0.3.3"
