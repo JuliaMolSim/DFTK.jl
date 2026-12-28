@@ -109,7 +109,7 @@ function AtomsCalculators.set_state!(calc::DFTKCalculator, st)
 end
 
 
-function compute_scf(system::AbstractSystem, calc::DFTKCalculator, oldstate)
+function compute_scf(system::AbstractSystem, calc::DFTKCalculator, oldstate; kwargs...)
     # We re-use the symmetries from the oldstate to avoid issues if system
     # happens to be more symmetric than the structure used to make the oldstate.
     symmetries = haskey(oldstate, :basis) ? oldstate.basis.model.symmetries : true
@@ -127,12 +127,15 @@ function compute_scf(system::AbstractSystem, calc::DFTKCalculator, oldstate)
         fft_size_agrees = (basis.fft_size..., model.n_spin_components) == size(oldstate.ρ)
 
         if lattice_agrees && fft_size_agrees
-            @debug "compute_scf: Take ρ and ψ from oldstate"
+            @debug "compute_scf: Take ρ and (if possible) ψ from oldstate"
             ρ = oldstate.ρ
             τ = oldstate.τ
 
-            # Note: In principle the ψ may not be matching in size here ...
-            ψ = get(oldstate, :ψ, nothing)
+            # Even tiny lattice changes can alter the number of plane waves per k-point
+            n_G(basis) = [length(G_vectors(basis, kpt)) for kpt in basis.kpoints]
+            if n_G(basis) == n_G(oldstate.basis)
+                ψ = get(oldstate, :ψ, nothing)
+            end
         else
             @debug "compute_scf: Interpolate ρ"
             ρ = interpolate_density(oldstate.ρ, oldstate.basis, basis)
@@ -157,14 +160,15 @@ function compute_scf(system::AbstractSystem, calc::DFTKCalculator, oldstate)
         end
     end
 
-    scfres = self_consistent_field(basis; ρ, τ, ψ, diagtolalg, calc.params.scf_kwargs...)
+    scfres = self_consistent_field(basis; ρ, τ, ψ, diagtolalg,
+                                   calc.params.scf_kwargs..., kwargs...)
     calc.enforce_convergence && !scfres.converged && error("SCF not converged.")
     calc.counter_n_iter[] += scfres.n_iter
     calc.counter_matvec[] += scfres.n_matvec
     scfres
 end
-function compute_scf(system::AbstractSystem, calc::DFTKCalculator, ::Nothing)
-    compute_scf(system, calc, (; ))
+function compute_scf(system::AbstractSystem, calc::DFTKCalculator, ::Nothing; kwargs...)
+    compute_scf(system, calc, (; ); kwargs...)
 end
 
 function compute_calculator_forces(calc::DFTKCalculator, scfres)
@@ -199,7 +203,7 @@ end
 
 @generate_interface function AtomsCalculators.calculate(::AtomsCalculators.Forces,
         system::AbstractSystem, calc::DFTKCalculator, ps=nothing, st=nothing; kwargs...)
-    scfres = compute_scf(system, calc, st)
+    scfres = compute_scf(system, calc, st; miniter=1)
     (; forces=compute_calculator_forces(calc, scfres) * u"hartree/bohr",
        energy=scfres.energies.total * u"hartree",
        state=scfres)
@@ -207,7 +211,7 @@ end
 
 @generate_interface function AtomsCalculators.calculate(::AtomsCalculators.Virial,
         system::AbstractSystem, calc::DFTKCalculator, ps=nothing, st=nothing; kwargs...)
-    scfres  = compute_scf(system, calc, st)
+    scfres  = compute_scf(system, calc, st; miniter=1)
     Ω = scfres.basis.model.unit_cell_volume
     virial = (-Ω * compute_calculator_stresses(calc, scfres)) * u"hartree"
     (; virial, energy=scfres.energies.total * u"hartree", state=scfres)

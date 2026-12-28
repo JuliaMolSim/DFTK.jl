@@ -71,4 +71,27 @@
         res = AC.calculate(Energy(), rattled, calculator, ps, res.state)
         @test res.state.n_iter ≤ n_iter_ref
     end
+
+    @testset "State transfer if tiny lattice change alters number of plane waves" begin
+        using AtomsCalculators: calculate, Energy
+
+        # Choose Ecut just above the kinetic energy of some plane waves,
+        # such that they drop out of the basis if the lattice shrinks slightly.
+        model = model_DFT(perturbed_system; calculator.params.model_kwargs...)
+        basis = PlaneWaveBasis(model; Ecut=5, kgrid=[1, 1, 1])
+        Ecut  = maximum(Gpk -> sum(abs2, Gpk) / 2,
+                        DFTK.Gplusk_vectors_cart(basis, only(basis.kpoints))) * (1 + 1e-9)
+        calc  = DFTKCalculator(; calculator.params.model_kwargs,
+                               basis_kwargs=(; kgrid=[1, 1, 1], Ecut),
+                               scf_kwargs=(; tol=1e-7))
+
+        cv = [(1 - 1e-8) * v for v in cell_vectors(perturbed_system)]
+        shrunk = AbstractSystem(perturbed_system; cell_vectors=cv)
+        res    = calculate(Energy(), perturbed_system, calc)
+        res_shrunk = calculate(Energy(), shrunk, calc, nothing, res.state)
+        ref_shrunk = calculate(Energy(), shrunk, calc)
+        @test size(res_shrunk.state.ψ[1], 1) < size(res.state.ψ[1], 1)
+        @test austrip(res_shrunk.energy) ≈ austrip(ref_shrunk.energy) atol=1e-6
+        @test maximum(abs, res_shrunk.state.ρ - ref_shrunk.state.ρ) < 1e-4
+    end
 end
