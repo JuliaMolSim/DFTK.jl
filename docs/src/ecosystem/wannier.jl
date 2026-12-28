@@ -7,6 +7,12 @@
 # All processes are handled by calling the routine `Wannier.Model` (for Wannier.jl)
 # or `run_wannier90` (for Wannier90).
 #
+# !!! warning "Incompatibility with the latest Wannier.jl"
+#     This version of DFTK cannot be installed together with Wannier.jl, as support for
+#     Wannier.jl 0.4 is still work in progress. To run the Wannier.jl code below use DFTK 0.8.2
+#     and Wannier.jl 0.3.
+#     The interface to Wannier90 is not affected.
+#
 # !!! warning "No guarantees on Wannier interface"
 #     This code is at an early stage and has so far not been fully tested.
 #     Bugs are likely and we welcome issues in case you find any!
