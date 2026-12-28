@@ -11,10 +11,17 @@
 #     Pkg.test("DFTK"; test_args = ["noslow"])
 # runs all tests except those tagges as :slow
 
+import Pkg
 using MPI
 include("runtests_parser.jl")
 (; base_tag) = parse_test_args()
 runfile = joinpath(@__DIR__, "runtests_runner.jl")
+
+# Wannier.jl requires Julia 1.12, such that listing it as a test dependency in the
+# Project.toml would make the test environment uninstallable on older Julia versions.
+if VERSION ≥ v"1.12" && base_tag == :all
+    Pkg.add("Wannier")
+end
 
 # Trigger some precompilation and build steps
 using ASEconvert

@@ -1,10 +1,5 @@
 # # Hybrid DFT band structures
 #
-# !!! warning "Incompatibility with the latest Wannier.jl"
-#     This version of DFTK cannot be installed together with Wannier.jl, as support for
-#     Wannier.jl 0.4 is still work in progress. To run this example use DFTK 0.8.2
-#     and Wannier.jl 0.3.
-#
 # In this example we discuss how to compute hybrid DFT bands structures using DFTK.
 #
 # !!! warning "Preliminary implementation"
@@ -84,17 +79,14 @@ wannier_model = Wannier.Model(scfres;
                               projections,
                               dis_froz_max)
 
-## Run disentanglement, returns a (n_bands, n_wann, n_kpts) array 
-U = disentangle(wannier_model; max_iter=500);
-
-## InterpModel builds H(R) from model.U, so we store the U giving maximal localisation there
-wannier_model.U .= U
+## Run disentanglement and localisation, returns a (n_bands, n_wannier, n_kpoints) array
+U = localize(wannier_model; max_iter=500)
 nothing  # hide
 
 # Based on the Wannier functions compute the bands via Wannier interpolation
-interp_model = Wannier.InterpModel(wannier_model; kpath)
+tb_model = TightBindingModel(wannier_model, U)
 kinter = Brillouin.interpolate(kpath, density=40)  # same density as in DFTK by default
-data = Wannier.interpolate(interp_model, kinter)
+data = Wannier.interpolate(tb_model, BandEnergy(), collect(kinter)).band_energy
 E_HSE = data .- maximum(data[1:4, :])
 nothing  # hide
 

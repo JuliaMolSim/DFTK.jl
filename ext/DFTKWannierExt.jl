@@ -27,28 +27,29 @@ Hartree, or as a `Unitful` energy. It is only used if `n_bands > n_wannier`.
     # TODO Use band_data_to_dict to get this easily MPI compatible.
 
     # Undo symmetry operations to get full k-point list
-    scfres_unfold = DFTK.unfold_bz(scfres)
+    scfres_unfold = DFTK.unfold_bz(scfres; skip_hamiltonian=true)
     basis = scfres_unfold.basis
     ψ = scfres_unfold.ψ
     model = basis.model
 
     lattice = Wannier.Mat3(ustrip.(auconvert.(u"Å", model.lattice)))  # Wannier.jl uses Ångström
-    recip_lattice  = Wannier.get_recip_lattice(lattice)
-    atom_positions = reduce(hcat, model.positions)
-    atom_labels    = [string(DFTK.element_symbol(element)) for element in model.atoms]
-    kgrid          = Wannier.Vec3{Int}(basis.kgrid.kgrid_size)
-    kpoints        = reduce(hcat, [Vector(kpt.coordinate) for kpt in basis.kpoints])
+    atom_labels = [string(DFTK.element_symbol(element)) for element in model.atoms]
+    crystal = Wannier.Crystal(lattice, model.positions, atom_labels)
+    kgrid   = Wannier.Vec3{Int}(basis.kgrid.kgrid_size)
+    kpoints = [kpt.coordinate for kpt in basis.kpoints]
 
     # Finite-difference stencil (b-vectors) connecting each k to its neighbours k+b
-    bvectors = Wannier.get_bvectors(kpoints, recip_lattice; kmesh_tol)
-    n_kpts   = length(basis.kpoints)
-    n_bvecs  = bvectors.n_bvecs
+    stencil    = Wannier.kspace_stencil(Wannier.reciprocal_lattice(lattice), kgrid, kpoints;
+                                        atol=kmesh_tol)
+    kneighbors = Wannier.KpointNeighbors(stencil, kpoints)
+    n_kpts     = length(basis.kpoints)
+    n_bvecs    = Wannier.n_bvectors(kneighbors)
 
     # Overlaps M[:, :, ib, ik] = ⟨u_{m,k} | u_{n,k+b}⟩
     M = zeros(ComplexF64, n_bands, n_bands, n_bvecs, n_kpts)
     for ik = 1:n_kpts, ib = 1:n_bvecs
-        ik_plus_b = bvectors.kpb_k[ib, ik]
-        G_shift   = bvectors.kpb_b[:, ib, ik]
+        ik_plus_b = kneighbors.kpb_k[ib, ik]
+        G_shift   = kneighbors.kpb_G[ib, ik]
         M[:, :, ib, ik] = DFTK.overlap_Mmn_k_kpb(basis, ψ, ik, ik_plus_b, G_shift, n_bands)
     end
 
@@ -57,21 +58,17 @@ Hartree, or as a `Unitful` energy. It is only used if `n_bands > n_wannier`.
     for (ik, (ψk, kpt)) in enumerate(zip(ψ, basis.kpoints))
         A[:, :, ik] = DFTK.compute_amn_kpoint(basis, kpt, ψk, projections, n_bands)
     end
-    U = Wannier.orthonorm_lowdin(A)
+    U = Wannier.lowdin_orthonormalize(A)
 
     E    = reduce(hcat, [εk[1:n_bands] for εk in scfres_unfold.eigenvalues])
     E_eV = ustrip.(auconvert.(u"eV", E))  # Wannier.jl uses eV
 
-    if n_bands != n_wannier && !isnothing(dis_froz_max) && !isnothing(dis_froz_min)
-        dis_froz_min_eV::Float64 = ustrip(auconvert(u"eV", austrip(dis_froz_min)))
-        dis_froz_max_eV::Float64 = ustrip(auconvert(u"eV", austrip(dis_froz_max)))
-        frozen_bands = Wannier.get_frozen_bands(E_eV, dis_froz_max_eV, dis_froz_min_eV)
-    else
-        frozen_bands = falses(n_bands, n_kpts)
-    end
+    to_eV(energy) = ustrip(auconvert(u"eV", austrip(energy)))
+    frozen_states, included_states = Wannier.disentanglement_states(E_eV;
+        dis_froz_min=to_eV(dis_froz_min),
+        dis_froz_max=isnothing(dis_froz_max) ? nothing : to_eV(dis_froz_max))
 
-    Wannier.Model(lattice, atom_positions, atom_labels, kgrid, kpoints, bvectors,
-                  frozen_bands, M, U, E_eV)
+    Wannier.Model(crystal, kneighbors, M, U, E_eV, frozen_states, included_states)
 end
 
 end
