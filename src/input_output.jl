@@ -270,8 +270,8 @@ function band_data_to_dict!(dict, band_data::NamedTuple; save_ψ=false, save_ρ=
 
             # Only store irreducible k-points (assumed to be first in an array)
             if n_kpt_tot > n_kpoints
-                index = ntuple(_ -> Colon(), ndims(dict[key]))
-                index = Base.setindex(index, 1:n_kpoints, ndims(dict[key]) - 1)
+                index = ntuple(_ -> Colon(), ndims(reshaped_data))
+                index = Base.setindex(index, 1:n_kpoints, ndims(reshaped_data) - 1)
                 reshaped_data = reshaped_data[index...]
             end
             dict[key] = reshaped_data

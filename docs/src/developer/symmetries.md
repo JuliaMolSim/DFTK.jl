@@ -141,10 +141,12 @@ using LinearAlgebra  # hide
 The symmetries can be used to map reducible to irreducible points:
 ```@example symmetries
 ikpt_red = rand(1:length(basis_nosym.kpoints))
-# find a (non-unique) corresponding irreducible point in basis_nosym,
+# find a (non-unique) corresponding irreducible point in basis_sym,
 # and the symmetry that relates them
-ikpt_irred, symop = DFTK.unfold_mapping(basis_sym, basis_nosym.kpoints[ikpt_red])
-[basis_sym.kpoints[ikpt_irred].coordinate symop.S * basis_nosym.kpoints[ikpt_red].coordinate]
+ikpt_irred, symop = DFTK.unfold_mapping(basis_sym.kpoints, basis_sym.symmetries,
+                                        basis_nosym.kpoints[ikpt_red])
+# S maps the irreducible point to the reducible one (up to a reciprocal lattice vector)
+[symop.S * basis_sym.kpoints[ikpt_irred].coordinate basis_nosym.kpoints[ikpt_red].coordinate]
 ```
 The eigenvalues match also:
 ```@example symmetries

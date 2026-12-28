@@ -61,7 +61,7 @@ struct PlaneWaveBasis{T,
     kweights::Vector{T}
 
     ## (MPI-global) information on the k-point grid
-    ## These fields are not actually used in computation, but can be used to reconstruct a basis
+    # These fields are not actually used in computation, but can be used to reconstruct a basis
     # Monkhorst-Pack grid used to generate the k-points, or nothing for custom k-points
     kgrid::AbstractKgrid
     # Full list of (non spin doubled) k-point coordinates in the irreducible BZ (duplicates possible)
@@ -703,6 +703,57 @@ function scatter_kpts_block(basis::PlaneWaveBasis, data::Union{Nothing,AbstractA
         splitted
     end
 end
+
+"""
+Gather all orbitals, occupations, kpoints and kweights from all MPI ranks. Notice, that in
+the case of less k-points than MPI ranks this function may return more k-points than the
+total number of k-points in `basis.kgrid`. In this case the kweight assigned to each of
+the duplicate k-points is the *full* kweight. Notice, that this differs from the behaviour
+of `basis.kweights_global`, which splits the kweight over all duplicate kpoints. This
+implies that `sum(gather_orbitals( ... ).kweights)` can be larger than `1`. This is done
+such that selecting a kpoint from the list using `find_equivalent_kpt` yields the correct
+full k-weight.
+"""
+@timing function gather_orbitals(basis::PlaneWaveBasis, ψ, occupation)
+    if mpi_nprocs(basis.comm_kpts) == 1
+        return (; basis.kpoints, basis.kweights, ψ, occupation)
+    end
+
+    # Build the k-points of all MPI ranks, in the global order of basis.krange_allprocs.
+    kpoints = build_kpoints(basis.model, basis.fft_size, basis.kcoords_global, basis.Ecut;
+                            basis.variational, basis.architecture)
+
+    # With more MPI ranks than k-points the basis duplicates some k-points and splits
+    # their weight (see PlaneWaveBasis constructor). Since we will be using
+    # find_equivalent_kpt on the list returned by gather_orbitals, which always returns
+    # only the first equivalent k-point, we add up again the kweights to make sure that
+    # the corresponding kweight is the sum of all the split values.
+    kweights = map(basis.kcoords_global) do kcoord
+        sum(basis.kweights_global[basis.kcoords_global .== Ref(kcoord)])
+    end
+    kweights = repeat(kweights, basis.model.n_spin_components)
+
+    # Each rank in turn broadcasts its data, communication happens on the CPU
+    n_kpt_global = length(kpoints)
+    ψ_global   = Vector{eltype(ψ)}(undef, n_kpt_global)
+    occ_global = Vector{eltype(occupation)}(undef, n_kpt_global)
+    for rank = 1:mpi_nprocs(basis.comm_kpts)
+        is_root = MPI.Comm_rank(basis.comm_kpts) == rank - 1
+        data = is_root ? (; ψ=to_cpu.(ψ), occupation=to_cpu.(occupation)) : nothing
+        data = mpi_bcast(data, basis.comm_kpts; root=rank - 1)
+
+        ik_global = reduce(vcat, basis.krange_allprocs[rank])
+        ψ_global[ik_global]   = is_root ? ψ :  # own data is already on device
+                                    to_device.(Ref(basis.architecture), data.ψ)
+        occ_global[ik_global] = to_device.(Ref(basis.architecture), data.occupation)
+    end
+
+    # TODO: Here one could implement an additional step to remove duplication, such that
+    #       in the end again the sum of the kweights is one and no orbitals are duplicate.
+    #       Right now unfold_orbitals takes care of this if called after unfolding.
+    (; kpoints, kweights, ψ=ψ_global, occupation=occ_global)
+end
+
 
 function breaks_time_reversal_symmetry(basis::PlaneWaveBasis)
     breaks_time_reversal_symmetry(basis.model) || breaks_time_reversal_symmetry(basis.kgrid)

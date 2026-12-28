@@ -50,12 +50,12 @@
                         scfres_pbe.ψ, scfres_pbe.ρ,
                         scfres_pbe.eigenvalues, scfres_pbe.occupation, exxalg=VanillaExx(),
                         # TODO: Anderson right does not yet work well for Hartree-Fock
-                        damping=0.3, solver=DFTK.scf_damping_solver())
+                        damping=0.3, solver=ScfDampingSolver())
 
     # TODO: This test is very brittle. I think QE converged to the wrong SCF minimum
 end
 
-@testitem "Hartree-Fock k-point consistency" tags=[:exx, :dont_test_mpi] setup=[TestCases] begin
+@testitem "Hartree-Fock k-point consistency" tags=[:exx] setup=[TestCases] begin
     using DFTK
     using .TestCases: silicon
 
@@ -69,16 +69,16 @@ end
     model = model_HF(silicon.lattice, [Si, Si], silicon.positions;
                      exx_kernel=ProbeCharge(BareCoulomb()),
                      temperature=1e-3, smearing=DFTK.Smearing.Gaussian())
-    basis = PlaneWaveBasis(model; Ecut, kgrid, use_symmetries_for_kpoint_reduction=false)
+    basis = PlaneWaveBasis(model; Ecut, kgrid)
 
     # 1. Unit cell calculation
     scfres = self_consistent_field(basis; is_converged=ScfConvergenceEnergy(1e-10), 
-                                   exxalg=AceExx(), solver=DFTK.scf_damping_solver(), damping=0.4)
+                                   exxalg=AceExx(), solver=ScfDampingSolver(), damping=0.4)
 
     # 2. Supercell calculation
     basis_supercell = cell_to_supercell(basis)
     scfres_supercell = self_consistent_field(basis_supercell; is_converged=ScfConvergenceEnergy(1e-10),
-                                             exxalg=AceExx(), solver=DFTK.scf_damping_solver(), 
+                                             exxalg=AceExx(), solver=ScfDampingSolver(), 
                                              damping=0.4)
 
     # Energy per unit cell should be the same
@@ -86,7 +86,7 @@ end
 end
 
 @testitem "Hartree-Fock collinear spin without magnetisation (k-points)" #=
-        =# tags=[:exx, :dont_test_mpi] setup=[TestCases] begin
+        =# tags=[:exx] setup=[TestCases] begin
     using DFTK
     using LinearAlgebra
     using .TestCases: silicon
@@ -136,7 +136,7 @@ end
 end
 
 @testitem "AFM H chain Hartree-Fock k-point consistency" #=
-        =# tags=[:exx, :dont_test_mpi] begin
+        =# tags=[:exx] begin
     using DFTK
     using LinearAlgebra
     using PseudoPotentialData
@@ -157,8 +157,8 @@ end
                           functionals=PBE())
     model_hf  = model_HF(system; pseudopotentials, magnetic_moments, temperature=0.01,
                          exx_kernel=ProbeCharge(BareCoulomb()))
-    basis_pbe = PlaneWaveBasis(model_pbe; Ecut, kgrid, use_symmetries_for_kpoint_reduction=false)
-    basis_hf  = PlaneWaveBasis(model_hf;  Ecut, kgrid, use_symmetries_for_kpoint_reduction=false)
+    basis_pbe = PlaneWaveBasis(model_pbe; Ecut, kgrid)
+    basis_hf  = PlaneWaveBasis(model_hf;  Ecut, kgrid)
 
     # Start Hartree-Fock from a converged PBE state, such that the unit cell and the
     # supercell calculation converge to the same antiferromagnetic solution.
@@ -168,7 +168,7 @@ end
 
         self_consistent_field(basis_hf; scfres_pbe.ρ, scfres_pbe.ψ, scfres_pbe.eigenvalues,
                               scfres_pbe.occupation, is_converged=ScfConvergenceEnergy(1e-10),
-                              exxalg=AceExx(), solver=DFTK.scf_damping_solver(), damping=0.4)
+                              exxalg=AceExx(), solver=ScfDampingSolver(), damping=0.4)
     end
 
     # 1. Unit cell calculation
@@ -184,7 +184,7 @@ end
     @test scfres.energies.total * prod(kgrid) ≈ scfres_supercell.energies.total atol=1e-6
 end
 
-@testitem "LiH Hartree-Fock energy" tags=[:exx,:slow] setup=[RunSCF] begin
+@testitem "LiH Hartree-Fock energy" tags=[:exx, :slow, :dont_test_mpi] setup=[RunSCF] begin
     using DFTK
     using LinearAlgebra
     using PseudoPotentialData
@@ -220,7 +220,7 @@ end
                                scf_ene_tol=1e-10, test_tol=1e-4, n_ignored=0,
                                exxalg=AceExx(sketch_with_extra_orbitals=false),
                                # TODO: Anderson right does not yet work well for Hartree-Fock
-                               damping=0.4, solver=DFTK.scf_damping_solver())
+                               damping=0.4, solver=ScfDampingSolver())
 end
 
 @testitem "AFM H chain Hartree-Fock energy" tags=[:exx, :dont_test_mpi] setup=[RunSCF] begin
@@ -266,5 +266,5 @@ end
                                scfres_pbe.occupation,
                                exxalg=AceExx(sketch_with_extra_orbitals=false),
                                # TODO: Anderson right does not yet work well for Hartree-Fock
-                               damping=0.4, solver=DFTK.scf_damping_solver())
+                               damping=0.4, solver=ScfDampingSolver())
 end

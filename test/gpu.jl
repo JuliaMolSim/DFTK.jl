@@ -18,7 +18,7 @@
         model = model_DFT(silicon.lattice, silicon.atoms, silicon.positions;
                           functionals=PBE())
         basis = PlaneWaveBasis(model; Ecut=10, kgrid=(3, 3, 3), architecture)
-        self_consistent_field(basis; tol=1e-9, solver=scf_damping_solver())
+        self_consistent_field(basis; tol=1e-9, solver=ScfDampingSolver())
     end
 
     # Bad copy and paste for now ... think of something more clever later
@@ -174,9 +174,8 @@ end
     function run_problem(; architecture, exxalg)
         model = model_DFT(silicon.lattice, silicon.atoms, silicon.positions;
                           functionals=HSE())
-        basis = PlaneWaveBasis(model; Ecut=15, kgrid=(1, 1, 1), architecture,
-                               use_symmetries_for_kpoint_reduction=false)
-        self_consistent_field(basis; tol=1e-9, exxalg, solver=scf_damping_solver(),)
+        basis = PlaneWaveBasis(model; Ecut=15, kgrid=(1, 1, 1), architecture)
+        self_consistent_field(basis; tol=1e-9, exxalg, solver=ScfDampingSolver(),)
     end
 
     # Vanilla Exx

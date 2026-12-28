@@ -228,22 +228,25 @@ function standardize_atoms(lattice, atoms, positions, magnetic_moments=[]; kwarg
 end
 
 
+# The little group of the k-point `kcoord` (reduced coordinates): all symmetry operations
+# of `symmetries`, which map k onto itself up to a reciprocal lattice vector, S k = k + G.
+function little_group(symmetries, kcoord; tol_symmetry=SYMMETRY_TOLERANCE)
+    filter(symop -> is_approx_integer(symop.S * kcoord - kcoord; atol=tol_symmetry), symmetries)
+end
+
 """
 Apply a symmetry operation to eigenvectors `ψk` at a given `kpoint` to obtain an
 equivalent point in [-0.5, 0.5)^3 and associated eigenvectors (expressed in the
 basis of the new ``k``-point).
 """
 function apply_symop(symop::SymOp, basis, kpoint, ψk::AbstractVecOrMat)
-    S, τ = symop.S, symop.τ
     isone(symop) && return kpoint, ψk
 
     # Apply S and reduce coordinates to interval [-0.5, 0.5)
     # Doing this reduction is important because
     # of the finite kinetic energy basis cutoff
     @assert all(-0.5 .≤ kpoint.coordinate .< 0.5)
-    Sk_raw = S * kpoint.coordinate
-    Sk = normalize_kpoint_coordinate(Sk_raw)
-    kshift = convert.(Int, Sk - Sk_raw)
+    Sk = normalize_kpoint_coordinate(symop.S * kpoint.coordinate)
     @assert all(-0.5 .≤ Sk .< 0.5)
 
     # Check whether the resulting k-point is in the basis:
@@ -257,23 +260,31 @@ function apply_symop(symop::SymOp, basis, kpoint, ψk::AbstractVecOrMat)
         Skpoint = basis.kpoints[ikfull]
         @assert Skpoint.coordinate ≈ Sk
     end
+    Skpoint, apply_symop(symop, basis, kpoint, Skpoint, ψk)
+end
+
+# Transform the eigenvectors `ψk` at `kpoint` to eigenvectors at the given k-point
+# `Skpoint`, whose coordinate must agree with S k up to a reciprocal lattice vector.
+function apply_symop(symop::SymOp, basis, kpoint, Skpoint, ψk::AbstractVecOrMat)
+    S, τ = symop.S, symop.τ
+    kshift = round.(Int, Skpoint.coordinate - S * kpoint.coordinate)
+    @assert Skpoint.coordinate ≈ S * kpoint.coordinate + kshift
 
     # Since the eigenfunctions of the Hamiltonian at k and Sk satisfy
     #      u_{Sk}(x) = u_{k}(S^{-1} (x - τ))
     # their Fourier transform is related as
     #      ̂u_{Sk}(G) = e^{-i G \cdot τ} ̂u_k(S^{-1} G)
     invS = Mat3{Int}(inv(S))
-    Gs_full = [G + kshift for G in G_vectors(basis, Skpoint)]
-    ψSk = zero(ψk)
-    for iband = 1:size(ψk, 2)
-        for (ig, G_full) in enumerate(Gs_full)
-            igired = index_G_vectors(basis, kpoint, invS * G_full)
-            @assert igired !== nothing
-            ψSk[ig, iband] = cis2pi(-dot(G_full, τ)) * ψk[igired, iband]
-        end
+    Gs_full = [G + kshift for G in to_cpu(G_vectors(basis, Skpoint))]
+    iGs_irred = map(Gs_full) do G_full
+        igired = index_G_vectors(basis, kpoint, invS * G_full)
+        @assert igired !== nothing
+        igired
     end
-
-    Skpoint, ψSk
+    phases = [cis2pi(-dot(G_full, τ)) for G_full in Gs_full]
+    iGs_irred = to_device(basis.architecture, iGs_irred)
+    phases    = to_device(basis.architecture, phases)
+    phases .* selectdim(ψk, 1, iGs_irred)
 end
 
 """
@@ -339,6 +350,59 @@ Symmetrize a density by applying all the basis (by default) symmetries and formi
     inv_fft = T <: Real ? irfft : ifft
     inv_fft(basis, ρout_fourier ./ length(symmetries))
 end
+
+"""
+Symmetrise the density matrix γ_k = ∑_n f_n |ψ_nk⟩⟨ψ_nk| (with f_n > 0) at the k-point kpt
+over its little group G_k = {g : S_g k = k + G}, i.e. γ_k ← γbar_k = 1/|G_k| ∑_g U_g γ_k U_g*.
+Returns approximate natural orbitals and occupations of γbar_k, as many as were passed.
+This function only does *approximate* symmetrisation, i.e.
+it assumes that ``∑_n f_n |ψ_nk⟩⟨ψ_nk|`` is already almost commuting with the symmetry operations.
+"""
+function symmetrize_density_matrix(basis::PlaneWaveBasis, kpt, ψk, occk; n_iter=2,
+                                   tol_symmetry=SYMMETRY_TOLERANCE)
+    symops_k = little_group(basis.symmetries, kpt.coordinate; tol_symmetry)
+    n_symop  = length(symops_k)
+    (isempty(occk) || n_symop == 1) && return (; ψ=ψk, occupation=occk)
+
+    function apply_γbar(X)
+        # γbar_k X = 1/|G_k| ∑_g (U_g ψk) Diagonal(occk) (U_g ψk)' X
+        sum(symops_k) do symop
+            Φ = apply_symop(symop, basis, kpt, kpt, ψk)
+            Φ * (occk ./ n_symop .* (Φ' * X))
+        end
+    end
+
+    # Since ψk is symmetric up to a small asymmetry s, the dominant eigenspace of γbar_k
+    # is well separated (occupations f_n versus O(f_n s²)). We find it by a subspace
+    # iteration starting from ψk, where each step squares the remaining asymmetry.
+    X = ψk
+    for _ = 1:n_iter
+        X = ortho_qr(apply_γbar(X))
+    end
+    occupation, V = eigen(Hermitian(X' * apply_γbar(X)))
+    (; ψ=X * V, occupation)
+end
+
+"""
+Symmetrise the density matrix γ_k = ∑_n f_n |ψ_nk⟩⟨ψ_nk| (with f_n > 0) for all k.
+Returns approximate natural orbitals and occupations. Note, that this function only does
+*approximate* symmetrisation, i.e. it assumes that ``∑_n f_n |ψ_nk⟩⟨ψ_nk|`` is already almost
+commuting with the lattice symmetries. It is assumed (but not checked) that only the occupied
+orbitals are passed.
+"""
+@timing function symmetrize_density_matrix(basis::PlaneWaveBasis, ψ, occupation; kwargs...)
+    # Only needed for symmetry-reduced k-point grids, where the orbitals at the other k-points
+    # are obtained by BZ unfolding (see unfold_orbitals). On a full k-point grid no
+    # symmetrisation is needed and can be skipped.
+    if basis.n_irreducible_kpoints == length(basis.kgrid)
+        return (; ψ, occupation)
+    end
+    symmetrized = map(basis.kpoints, ψ, occupation) do kpt, ψk, occk
+        symmetrize_density_matrix(basis, kpt, ψk, occk; kwargs...)
+    end
+    (; ψ=getfield.(symmetrized, :ψ), occupation=getfield.(symmetrized, :occupation))
+end
+
 
 """
 Symmetrize the stress tensor, given as a Matrix in Cartesian coordinates
@@ -469,67 +533,93 @@ function unfold_bz(basis::PlaneWaveBasis)
     end
 end
 
-# find where in the irreducible basis `basis_irred` the k-point `kpt_unfolded` is handled
-function unfold_mapping(basis_irred, kpt_unfolded)
-    for ik_irred = 1:length(basis_irred.kpoints)
-        kpt_irred = basis_irred.kpoints[ik_irred]
-        for symop in basis_irred.symmetries
+# Find the index of the irreducible k-point in `kpoints_irred` and the symmetry operation
+# (out of `symmetries`), which maps that irreducible k-point to kpt_red
+function unfold_mapping(kpoints_irred, symmetries, kpt_red)
+    k_unfolded = normalize_kpoint_coordinate(kpt_red.coordinate)
+    for (ik_irred, kpt_irred) in enumerate(kpoints_irred)
+        kpt_red.spin == kpt_irred.spin || continue
+        for symop in symmetries
             Sk_irred = normalize_kpoint_coordinate(symop.S * kpt_irred.coordinate)
-            k_unfolded = normalize_kpoint_coordinate(kpt_unfolded.coordinate)
-            if (Sk_irred ≈ k_unfolded) && (kpt_unfolded.spin == kpt_irred.spin)
-                return ik_irred, symop
-            end
+            Sk_irred ≈ k_unfolded && return ik_irred, symop
         end
     end
     error("Invalid unfolding of BZ")
 end
 
-function unfold_array(basis_irred, basis_unfolded, data, is_ψ)
-    if basis_irred == basis_unfolded
-        return data
-    end
-    if !(basis_irred.comm_kpts == basis_irred.comm_kpts == MPI.COMM_WORLD)
+function unfold_bz(scfres; skip_hamiltonian=false)
+    if !(scfres.basis.comm_kpts == MPI.COMM_WORLD)
         error("Brillouin zone symmetry unfolding not supported with MPI yet")
     end
-    if basis_irred.n_irreducible_kpoints < mpi_nprocs(basis_irred.comm_kpts)
+    if scfres.basis.n_irreducible_kpoints < mpi_nprocs(scfres.basis.comm_kpts)
         # Note: if this routine is ever generalized for MPI,
         # need special care for potentially duplicated KP
         error("Brillouin zone symmetry unfolding not supported with duplicated k-points")
     end
-    data_unfolded = similar(data, length(basis_unfolded.kpoints))
-    for ik_unfolded = 1:length(basis_unfolded.kpoints)
-        kpt_unfolded = basis_unfolded.kpoints[ik_unfolded]
-        ik_irred, symop = unfold_mapping(basis_irred, kpt_unfolded)
-        if is_ψ
-            # transform ψ_k from data into ψ_Sk in data_unfolded
-            kunfold_coord = kpt_unfolded.coordinate
-            @assert normalize_kpoint_coordinate(kunfold_coord) ≈ kunfold_coord
-            _, ψSk = apply_symop(symop, basis_irred,
-                                  basis_irred.kpoints[ik_irred], data[ik_irred])
-            data_unfolded[ik_unfolded] = ψSk
-        else
-            # simple copy
-            data_unfolded[ik_unfolded] = data[ik_irred]
-        end
-    end
-    data_unfolded
-end
-
-function unfold_bz(scfres; skip_hamiltonian=false)
     basis_unfolded = unfold_bz(scfres.basis)
-    ψ = unfold_array(scfres.basis, basis_unfolded, scfres.ψ, true)
-    eigenvalues = unfold_array(scfres.basis, basis_unfolded, scfres.eigenvalues, false)
-    occupation = unfold_array(scfres.basis, basis_unfolded, scfres.occupation, false)
+    unfolded = unfold_orbitals(scfres.basis, scfres.basis.kpoints, scfres.basis.kweights,
+                               scfres.ψ, scfres.occupation)
+    (; kpoints, kweights, ψ, occupation, ik_irreds) = unfolded
+    @assert length(kpoints) == length(basis_unfolded.kpoints)
+    @assert kweights ≈ basis_unfolded.kweights
+
+    eigenvalues = [scfres.eigenvalues[ik] for ik in ik_irreds]
     if skip_hamiltonian
         energies, ham = nothing, nothing
     else
         energies, ham = energy_hamiltonian(basis_unfolded, ψ, occupation;
-                                           scfres.ρ, scfres.τ, scfres.hubbard_n, eigenvalues, scfres.εF)
+                                           scfres.ρ, scfres.τ, scfres.hubbard_n,
+                                           eigenvalues, scfres.εF)
         @assert energies.total ≈ scfres.energies.total
     end
     new_scfres = (; basis=basis_unfolded, ψ, ham, eigenvalues, occupation)
     merge(scfres, new_scfres)
 end
+
+"""
+Unfold orbitals and occupations given at the irreducible k-points `kpoints_irred` of all
+MPI ranks (e.g. from [`gather_orbitals`](@ref)) to the full Monkhorst-Pack grid of `basis`.
+Each k-point of the full grid occurs once (duplicates over MPI ranks are dropped), with
+weights summing to one per spin. `ik_irreds` maps each k-point of the result to the
+index of the irreducible k-point (in `kpoints_irred`) it was obtained from.
+"""
+@timing function unfold_orbitals(basis::PlaneWaveBasis{T}, kpoints_irred, kweights_irred,
+                                 ψ, occupation) where {T}
+    # For each k-point S k in the star of an irreducible k-point k, U ψ_k is a
+    # valid choice of orbitals at S k (see apply_symop) with the same occupations.
+    @assert length(ψ) == length(occupation) == length(kpoints_irred) == length(kweights_irred)
+    if basis.n_irreducible_kpoints == length(basis.kgrid)
+        # Nothing to unfold, but drop the k-points duplicated over MPI ranks (see the
+        # PlaneWaveBasis constructor), such that each k-point of the grid occurs once.
+        ik_irreds = unique(ik -> (kpoints_irred[ik].spin, kpoints_irred[ik].coordinate),
+                           eachindex(kpoints_irred))
+        return (; kpoints=kpoints_irred[ik_irreds], kweights=kweights_irred[ik_irreds],
+                  ψ=ψ[ik_irreds], occupation=occupation[ik_irreds], ik_irreds)
+    end
+
+    # The k-points of all MPI ranks (incl. spin and duplicates) are needed.
+    if length(kpoints_irred) != basis.model.n_spin_components * length(basis.kcoords_global)
+        error("Length of kpoints/ψ/occupation does not match number of irreducible kpoints. " *
+              "Did you call gather_orbitals before calling this function ?")
+    end
+
+    kdata = irreducible_kcoords(basis.kgrid, [one(SymOp)])
+    kcoords_full  = convert(Vector{Vec3{T}}, kdata.kcoords)
+    kpoints_full  = build_kpoints(basis.model, basis.fft_size, kcoords_full, basis.Ecut;
+                                  basis.variational, basis.architecture)
+    kweights_full = fill(one(T) / length(kcoords_full), length(kpoints_full))
+    @assert basis.model.n_spin_components * length(basis.kgrid) == length(kpoints_full)
+
+    unfolded = map(kpoints_full) do kpt
+        ik_irred, symop = unfold_mapping(kpoints_irred, basis.symmetries, kpt)
+        ψSk = apply_symop(symop, basis, kpoints_irred[ik_irred], kpt, ψ[ik_irred])
+        (; ψk=ψSk, occk=occupation[ik_irred], ik_irred)
+    end
+    (; kpoints=kpoints_full, kweights=kweights_full,
+       ψ=getfield.(unfolded, :ψk), occupation=getfield.(unfolded, :occk),
+       ik_irreds=getfield.(unfolded, :ik_irred))
+end
+
 
 function unfold_kcoords(kcoords, symmetries)
     # unfold

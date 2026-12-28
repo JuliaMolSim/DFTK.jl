@@ -2,11 +2,6 @@
 #
 # In this example we discuss how to compute hybrid DFT bands structures using DFTK.
 #
-# !!! warning "Preliminary implementation"
-#     Hybrid-DFT in DFTK is still in its early stages. MPI parallelisation does not work
-#     and all treatment of ``k``-point symmetry is disabled when using exact exchange terms.
-#     We appreciate any issues, bug reports or PRs.
-#
 using AtomsBuilder
 using DFTK
 using PseudoPotentialData
@@ -22,11 +17,8 @@ system = bulk(:Si)
 # ## SCF calculation
 # We first perform a PBE calculation to get a good starting point. Since we will later Wannierise
 # we make sure to converge 16 orbitals throughout the computational procedure.
-# Exact exchange does not yet support symmetry-reduced k-point grids,
-# hence we use the full grid already for PBE.
 model_PBE = model_DFT(system; pseudopotentials, functionals=PBE())
-basis_PBE  = PlaneWaveBasis(model_PBE; Ecut=10, kgrid=[3, 3, 3],  # Not converged !
-                            use_symmetries_for_kpoint_reduction=false)
+basis_PBE  = PlaneWaveBasis(model_PBE; Ecut=10, kgrid=[3, 3, 3])  # Not converged !
 
 nbandsalg  = AdaptiveBands(model_PBE; n_bands_converge=16)
 scfres_PBE = self_consistent_field(basis_PBE; tol=1e-4, nbandsalg)
@@ -36,8 +28,7 @@ nothing  # hide
 # First using a more aggressive ACE compression techniques that is more memory efficient and
 # slightly faster (by ignoring all unoccupied orbitals), but that gives the wrong unoccupied bands.
 model  = model_DFT(system; pseudopotentials, functionals=HSE())
-basis  = PlaneWaveBasis(model; basis_PBE.Ecut, basis_PBE.kgrid,
-                        use_symmetries_for_kpoint_reduction=false)
+basis  = PlaneWaveBasis(model; basis_PBE.Ecut, basis_PBE.kgrid)
 
 exxalg = AceExx(; sketch_with_extra_orbitals=false)
 scfres = self_consistent_field(basis; tol=1e-6, scfres_PBE.ρ, scfres_PBE.ψ, scfres_PBE.occupation, exxalg,
@@ -64,7 +55,8 @@ E_PBE = ustrip.(auconvert.(u"eV", E_PBE))
 E_PBE = E_PBE .- maximum(E_PBE[1:4, :])
 nothing  # hide
 
-# For HSE we proceed via wannierization. For this we setup SP3 projectors for silicon atoms:
+# For HSE we proceed via wannierization, which internally unfolds the symmetry-reduced
+# ``k``-point grid to the full grid. For this we setup SP3 projectors for silicon atoms:
 
 projections = [DFTK.wannier_projectors_sp3(model.positions[1]);
                DFTK.wannier_projectors_sp3(model.positions[2])]
