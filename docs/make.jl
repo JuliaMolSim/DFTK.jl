@@ -114,10 +114,6 @@ JL_FILES_TO_EXECUTE = :ALL
 #     "examples/arbitrary_floattype.jl",
 # ]
 
-# .jl files, which are never executed (i.e. the code is only shown)
-# TODO Re-enable once DFTK supports Wannier.jl 0.4 (Wannier.jl 0.3 is incompatible to Optim 2)
-JL_FILES_NOT_TO_EXECUTE = ["examples/hybrid_bands.jl", "ecosystem/wannier.jl"]
-
 # Files from the /examples folder that need to be copied over to the docs
 # (typically images, input or data files etc.)
 EXAMPLE_ASSETS = String[]  # Specify e.g. as "examples/Fe_afm.pwi"
@@ -197,8 +193,7 @@ for file in literate_files
         @debug "Skipping (up-to-date)" file.src
         continue
     end
-    execute = (   (JL_FILES_TO_EXECUTE == :ALL || file.original_src in JL_FILES_TO_EXECUTE)
-               && !(file.original_src in JL_FILES_NOT_TO_EXECUTE))
+    execute = JL_FILES_TO_EXECUTE == :ALL || file.original_src in JL_FILES_TO_EXECUTE
     @debug "Processing" file.src execute
     Literate.markdown(
         file.src, file.dest;

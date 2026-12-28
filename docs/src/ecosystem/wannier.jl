@@ -7,12 +7,6 @@
 # All processes are handled by calling the routine `Wannier.Model` (for Wannier.jl)
 # or `run_wannier90` (for Wannier90).
 #
-# !!! warning "Incompatibility with the latest Wannier.jl"
-#     This version of DFTK cannot be installed together with Wannier.jl, as support for
-#     Wannier.jl 0.4 is still work in progress. To run the Wannier.jl code below use DFTK 0.8.2
-#     and Wannier.jl 0.3.
-#     The interface to Wannier90 is not affected.
-#
 # !!! warning "No guarantees on Wannier interface"
 #     This code is at an early stage and has so far not been fully tested.
 #     Bugs are likely and we welcome issues in case you find any!
@@ -91,15 +85,15 @@ wannier_model = Wannier.Model(scfres;
 # we can use the functions in the Wannier.jl package:
 #
 # Compute MLWF:
-U = disentangle(wannier_model, max_iter=200);
+U = localize(wannier_model; max_iter=200);
 
 # Inspect localization before and after Wannierization:
-omega(wannier_model)
-omega(wannier_model, U)
+spread(wannier_model)
+#-
+spread(wannier_model, U)
 
-# Build a Wannier interpolation model:
-kpath = irrfbz_path(model)
-interp_model = Wannier.InterpModel(wannier_model; kpath=kpath)
+# Build a tight-binding model, which can be used for Wannier interpolation:
+tb_model = TightBindingModel(wannier_model, U)
 
 # And so on...
 # Refer to the Wannier.jl documentation for further examples
@@ -125,11 +119,11 @@ function pz_guess(center)
 end
 ## Feed to Wannier via the `projections` as before...
 
-# This example assumes that Wannier.jl version 0.3 is used,
+# This example assumes that Wannier.jl version 0.4 is used,
 # and may need to be updated to accommodate for changes in Wannier.jl.
 #
 # Note: Some parameters supported by Wannier90 may have to be passed to Wannier.jl differently,
-# for example the max number of iterations is passed to `disentangle` in Wannier.jl,
+# for example the max number of iterations is passed as `max_iter` to `localize` in Wannier.jl,
 # but as `num_iter` to `run_wannier90`.
 
 # ## Wannierization with Wannier90

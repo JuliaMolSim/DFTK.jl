@@ -21,7 +21,7 @@ jobs:
           - {mode: stable,  arch: x64,     os: ubuntu-latest,  payload: example          }
           - {mode: stable,  arch: aarch64, os: macOS-latest,   payload: minimal          }
           - {mode: stable,  arch: x64,     os: ubuntu-latest,  payload: noslow-mpi       }
-          - {mode: latest,  arch: x64,     os: ubuntu-latest,  payload: minimal          }
+          - {mode: latest,  arch: x64,     os: ubuntu-latest,  payload: minimal-wannier  }
           EOM
       # Windows tests are disabled for PR builds
       - if: ${{ github.event_name != 'pull_request' }}

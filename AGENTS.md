@@ -394,9 +394,9 @@ load_scfres("result.jld2")
 
 CI is GitHub Actions (`.github/workflows/ci.yaml`). It builds a matrix that splits the suite
 into payloads passed via `DFTK_TEST_ARGS` (`minimal`, `nominimal-noslow`, `example`,
-`noslow-mpi`) across Julia 1.10 + latest on ubuntu, plus a macOS-aarch64 and (non-PR only)
-a Windows `minimal` run. Coverage goes to Codecov. Check the workflow file for the current
-exact matrix rather than trusting a copy here.
+`noslow-mpi`, `minimal-wannier`) across Julia 1.10 + latest on ubuntu, plus a macOS-aarch64
+and (non-PR only) a Windows `minimal` run. Coverage goes to Codecov. Check the workflow file
+for the current exact matrix rather than trusting a copy here.
 
 ---
 
